@@ -97,11 +97,22 @@ A failed run opens "Scheduled sync failed". A new raster release opens "New
 GLOBathy raster release needs a rebuild": follow "Rebuild the rasters" above
 and commit `tools/state/`. A licence change opens "GLOBathy licence changed
 on figshare" and publishes nothing; `tools/build_catalog.py` refuses to
-build over a non-CC0 record. If a sync published and its commit job failed,
-`publish.yml` refuses to publish (`tools/sync.py --check-live`: the live
-collections are newer than main's state); rerun the commit job from the run
-page. If the sync job itself failed after an upload, the next run resumes
-from the archive it uploaded.
+build over a non-CC0 record.
+
+Every sync run first compares the publication with the state:
+
+- A live table of another size (an upload that stopped part way; the data
+  upload sends archives, then tables, then the rest, each pass only after
+  the one before succeeded) makes the run rebuild and resume, figshare
+  change or not.
+- A live collection newer than the state (a sync that published and did not
+  commit) stops a plain run, and `publish.yml` refuses to publish
+  (`tools/sync.py --check-live`). Rerun the commit job from the run page, or
+  dispatch the sync with `force`, which rebuilds from main and resumes from
+  the archive the earlier run uploaded.
+- A published `globathy:tiles_state` that differs from this checkout's
+  `tools/state/tiles.json` stops every run, force or not: a raster rebuild
+  was published by hand and its state not committed. Commit it.
 
 GitHub disables a scheduled workflow after 60 days without repository
 activity, and this sync commits only when figshare changes. Re-enable it from

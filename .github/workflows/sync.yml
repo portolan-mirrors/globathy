@@ -126,7 +126,7 @@ jobs:
   # current main. No cloud credentials here. If it fails after a publish,
   # publish.yml refuses to publish (tools/sync.py --check-live: the live
   # collections are newer than main's state) until a rerun of this job, or a
-  # sync with force, commits a state at least as new.
+  # sync with force (which resumes from the archive), commits a newer state.
   commit:
     needs: sync
     if: needs.sync.outputs.changed == 'true' && !inputs.dry_run

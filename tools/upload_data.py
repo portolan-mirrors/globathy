@@ -202,16 +202,20 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001 - stop before any upload
         sys.exit(f"cannot build an AWS session: {exc}")
 
-    # Archived versions first, in their own pass: the live file they keep a
-    # copy of is replaced only once every archive upload succeeded.
+    # Three passes, each only after the one before succeeded: archived
+    # versions (the live file they keep a copy of is replaced only once its
+    # archive is up), then tables, then the rest. A table that changed size
+    # is thus the sign of any interrupted upload (tools/sync.py reads it).
     archive = [u for u in changed if "/versions/" in f"/{u.key}"]
-    rest = [u for u in changed if u not in archive]
-    failed = upload_all(session, bucket, archive, config) if archive else []
-    if failed:
-        print("an archived version failed to upload; nothing else was uploaded",
-              file=sys.stderr)
-    else:
-        failed = upload_all(session, bucket, rest, config)
+    tables = [u for u in changed if u not in archive and u.key.endswith(".parquet")]
+    rest = [u for u in changed if u not in archive and u not in tables]
+    failed = []
+    for name, batch in (("archived version", archive), ("table", tables), ("file", rest)):
+        failed = upload_all(session, bucket, batch, config) if batch else []
+        if failed:
+            print(f"a {name} failed to upload; the passes after it did not run",
+                  file=sys.stderr)
+            break
     if failed:
         print(f"\n{len(failed)} of {len(changed)} file(s) failed:",
               file=sys.stderr)

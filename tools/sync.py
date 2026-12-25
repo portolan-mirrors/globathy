@@ -152,23 +152,31 @@ def run(*args: str) -> None:
     subprocess.run([sys.executable, *args], check=True)
 
 
-def live_state() -> dict | None:
-    """The published table's size and the lake-parameters collection's
-    ``updated``; None before the first publication."""
-    url = f"{PUBLIC}/lake-parameters/collection.json"
+def fetch_json(url: str) -> dict | None:
     req = urllib.request.Request(url, headers={"User-Agent": upstream.USER_AGENT})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
-            coll = json.load(r)
+            return json.load(r)
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return None
         raise
+
+
+def live_state() -> dict | None:
+    """The published table's size, the lake-parameters collection's
+    ``updated`` and the bathymetry collection's ``globathy:tiles_state``;
+    None before the first publication."""
+    coll = fetch_json(f"{PUBLIC}/lake-parameters/collection.json")
+    if coll is None:
+        return None
+    bathy = fetch_json(f"{PUBLIC}/bathymetry/collection.json") or {}
     head = urllib.request.Request(f"{PUBLIC}/{TABLE}", method="HEAD",
                                   headers={"User-Agent": upstream.USER_AGENT})
     with urllib.request.urlopen(head, timeout=60) as r:
         size = int(r.headers["Content-Length"])
-    return {"updated": coll.get("updated", ""), "size": size}
+    return {"updated": coll.get("updated", ""), "size": size,
+            "tiles_state": bathy.get("globathy:tiles_state")}
 
 
 def rebuild_parameters(live: dict, old_state: dict, assets: dict) -> bool:
@@ -300,10 +308,19 @@ def main(argv=None) -> int:
     # run that uploaded and failed leaves it out of step even when figshare
     # did not change, and must not end as a clean no-change week.
     pub = live_state()
+    tiles_digest = sha256(STATE / "tiles.json")
+    if pub and pub["tiles_state"] not in (None, tiles_digest):
+        # Only a raster rebuild by hand changes the tiles; the sync cannot
+        # reproduce it, so it must never publish over it.
+        raise SystemExit("the published tile state differs from tools/state/tiles.json: a "
+                         "raster rebuild was published and not committed; commit its state")
     if pub and pub["updated"] > assets["built"]:
-        raise SystemExit(f"the publication (updated {pub['updated']}) is newer than "
-                         f"tools/state (built {assets['built']}): a sync published and its "
-                         "commit failed; rerun that commit job")
+        if not a.force:
+            raise SystemExit(f"the publication (updated {pub['updated']}) is newer than "
+                             f"tools/state (built {assets['built']}): a sync published and "
+                             "did not commit; run this workflow with force to resume")
+        print("the publication is newer than tools/state: resuming with force")
+        plan["rebuild"] = True
     if pub and pub["size"] != assets["parameters"]["size"] and not plan["rebuild"]:
         if "license" in plan["manual"]:
             raise SystemExit("the live table differs from the state and the licence changed")

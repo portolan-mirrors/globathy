@@ -465,6 +465,9 @@ def bathymetry_collection(tiles: list[Tile], st: dict, up: dict, macros: list[st
         "updated": st["built"],
         "globathy:source_updated": a["modified_date"],
         "globathy:figshare_version": a["version"],
+        # The sync compares this with its checkout's tiles.json: a raster
+        # rebuild published but not committed must never be overwritten.
+        "globathy:tiles_state": st["tiles_digest"],
         "sci:doi": PAPER_DOI,
         "sci:citation": PAPER_CITATION,
         "summaries": {"proj:code": ["EPSG:4326"], "gsd": [30.9]},
@@ -725,6 +728,12 @@ def build() -> None:
     tiles = [Tile(r) for r in ts["tiles"]]
     if len(tiles) != ts["summary"]["tiles"]:
         raise SystemExit("tiles.json: tile count differs from its summary")
+    # A partial or unverified tile state must not become a catalog.
+    written = sum(t["n_valid"] for t in ts["tiles"])
+    if ts["summary"].get("verified_lake_pixels") != written + ts["summary"]["conflict_pixels"]:
+        raise SystemExit("tiles.json: the verified pixel count does not match the tiles; "
+                         "rerun build_rasters.py verify and stage_state.py")
+    st = dict(st, tiles_digest=sha256_file(STATE / "tiles.json"))
     built = st["built"]
     datetime = article(up, "rasters")["published_date"]
     cdir = CATALOG / "bathymetry"

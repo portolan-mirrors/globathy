@@ -108,7 +108,9 @@ with tempfile.TemporaryDirectory() as td:
     (state / "upstream.json").write_text(json.dumps(old))
     (state / "assets.json").write_text(json.dumps(
         {"built": "2026-01-01T00:00:00Z", "parameters": {"size": 5, "sha256": "s"}}))
-    sync.live_state = lambda: {"updated": "2026-01-01T00:00:00Z", "size": 5}
+    (state / "tiles.json").write_text("{}")
+    DIGEST = sync.sha256(state / "tiles.json")
+    sync.live_state = lambda: {"updated": "2026-01-01T00:00:00Z", "size": 5, "tiles_state": DIGEST}
     new = copy.deepcopy(old)
     new["articles"]["rasters"]["files"][0]["md5"] = "z"
     new["articles"]["scripts"]["modified_date"] = "2023-01-01T00:00:00Z"
@@ -132,22 +134,28 @@ with tempfile.TemporaryDirectory() as td:
     # The publication is ahead of the state: stop.
     (state / "upstream.json").write_text(json.dumps(old))
     sync.upstream.probe = lambda: copy.deepcopy(old)
-    sync.live_state = lambda: {"updated": "2999-01-01T00:00:00Z", "size": 5}
-    try:
-        sync.main([])
-        stopped = False
-    except SystemExit:
-        stopped = True
-    check("a publication newer than the state stops the run", stopped)
+    sync.live_state = lambda: {"updated": "2999-01-01T00:00:00Z", "size": 5, "tiles_state": DIGEST}
+    real_rebuild = sync.rebuild_parameters
+
+    def outcome(args):
+        seen = []
+        sync.rebuild_parameters = lambda live, o, assets: seen.append(True) or True
+        try:
+            sync.main(args)
+            return "rebuilt" if seen else "clean"
+        except SystemExit:
+            return "stopped"
+        finally:
+            sync.rebuild_parameters = real_rebuild
+    check("a publication newer than the state stops a plain run", outcome([]) == "stopped")
+    check("with force, it resumes", outcome(["--force"]) == "rebuilt")
+    sync.live_state = lambda: {"updated": "2026-01-01T00:00:00Z", "size": 5, "tiles_state": "other"}
+    check("a published tile state this checkout lacks stops even with force",
+          outcome(["--force"]) == "stopped")
 
     # The live table differs, figshare does not: resume, not a clean week.
-    seen = []
-    sync.live_state = lambda: {"updated": "2026-01-01T00:00:00Z", "size": 6}
-    real_rebuild = sync.rebuild_parameters
-    sync.rebuild_parameters = lambda live, o, assets: seen.append(True) or True
-    sync.main([])
-    sync.rebuild_parameters = real_rebuild
-    check("a live table of another size makes the run rebuild", seen == [True])
+    sync.live_state = lambda: {"updated": "2026-01-01T00:00:00Z", "size": 6, "tiles_state": DIGEST}
+    check("a live table of another size makes the run rebuild", outcome([]) == "rebuilt")
 
 # rebuild_parameters: archive, identical, resume, and the hard stop.
 with tempfile.TemporaryDirectory() as td:
@@ -275,8 +283,10 @@ with tempfile.TemporaryDirectory() as td:
 U = upload_data.Upload
 staged = [U(Path("a"), "p/lake-parameters/globathy-lake-parameters.parquet", "x"),
           U(Path("b"), "p/lake-parameters/versions/figshare-v1-v1.parquet", "x")]
-for fail, want in ((set(), [[staged[1].key], [staged[0].key]]),
-                   ({staged[1].key}, [[staged[1].key]])):
+staged.append(U(Path("c"), "p/lake-parameters/globathy-lake-parameters.pmtiles", "x"))
+for fail, want in ((set(), [[staged[1].key], [staged[0].key], [staged[2].key]]),
+                   ({staged[1].key}, [[staged[1].key]]),
+                   ({staged[0].key}, [[staged[1].key], [staged[0].key]])):
     batches = []
 
     def fake_upload_all(session, bucket, ups, config, fail=fail):
