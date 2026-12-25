@@ -340,6 +340,11 @@ with tempfile.TemporaryDirectory() as td:
     again = json.loads((td / "assets.json").read_text())
     check("the same table keeps its build time while built moves",
           again["parameters"]["built"] == first and again["built"] > got["built"])
+    time.sleep(1.1)
+    stage_state.main(["--stage", str(td), "--only", "parameters"])
+    only = json.loads((td / "assets.json").read_text())
+    check("--only parameters keeps the same table's build time",
+          only["parameters"]["built"] == first and only["built"] > again["built"])
 
 # upload_data: archives first; a failed archive stops the live uploads.
 U = upload_data.Upload

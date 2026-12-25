@@ -89,8 +89,9 @@ def main(argv=None) -> None:
     # A full rebuild replaces the files' records but keeps the archived
     # table versions, which only the sync adds.
     assets = old if a.only else {"versions": old.get("versions", [])}
+    # Read before it is replaced: with --only, assets is old itself.
+    prev = dict(old.get("parameters", {}))
     assets["parameters"] = parameters_state(a.stage)
-    prev = old.get("parameters", {})
     if prev.get("sha256") == assets["parameters"]["sha256"]:
         # The same table: it keeps the time it was first built.
         assets["parameters"]["built"] = prev.get("built", old.get("built"))
