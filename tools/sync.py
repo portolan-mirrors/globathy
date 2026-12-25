@@ -34,7 +34,9 @@ One run:
 ``--check-live`` is publish.yml's guard: it fails when the published
 collections are newer than this checkout's state.
 
-Results go to ``$GITHUB_OUTPUT`` (``changed``, ``manual``, ``roles``) and to
+Results go to ``$GITHUB_OUTPUT`` (``changed``, ``manual``, ``roles``, and
+``manual_reasons``: ``rasters`` only when the raster files changed,
+``license`` when a licence did) and to
 ``work/sync/summary.json``.
 
     python tools/sync.py              # detect, rebuild what changed
@@ -312,7 +314,8 @@ def main(argv=None) -> int:
         (WORK / "summary.json").write_text(json.dumps(summary))
         if a.probe_only:
             print(json.dumps(summary))
-        output(changed="false", manual="true", roles=",".join(plan["changed"] + ["license"]))
+        output(changed="false", manual="true", roles=",".join(plan["changed"] + ["license"]),
+               manual_reasons=",".join(plan["manual"]))
         return 0
     # The publication must match the state before anything else happens. A
     # run that uploaded and failed leaves it out of step even when figshare
@@ -361,7 +364,8 @@ def main(argv=None) -> int:
         run(str(ROOT / "tools" / "build_catalog.py"))
     (WORK / "summary.json").write_text(json.dumps(summary))
     output(changed=str(record).lower(), manual=str(bool(summary["manual"])).lower(),
-           roles=",".join(plan["changed"]) or "none")
+           roles=",".join(plan["changed"]) or "none",
+           manual_reasons=",".join(summary["manual"]) or "none")
     return 0
 
 

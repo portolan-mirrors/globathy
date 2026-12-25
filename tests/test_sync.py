@@ -172,7 +172,19 @@ with tempfile.TemporaryDirectory() as td:
         got = dict(line.split("=", 1) for line in out_file.read_text().splitlines())
         check(f"a licence change {args}: reported, nothing rebuilt",
               res == "clean" and got.get("manual") == "true" and got.get("changed") == "false"
-              and "license" in got.get("roles", "").split(","))
+              and "license" in got.get("roles", "").split(",")
+              and got.get("manual_reasons") == "license")
+    # A licence change on the raster article alone is no raster release.
+    lic = copy.deepcopy(old)
+    lic["articles"]["rasters"]["license"] = "CC BY 4.0"
+    sync.upstream.probe = lambda: copy.deepcopy(lic)
+    out_file.write_text("")
+    os.environ["GITHUB_OUTPUT"] = str(out_file)
+    outcome([])
+    os.environ.pop("GITHUB_OUTPUT")
+    got = dict(line.split("=", 1) for line in out_file.read_text().splitlines())
+    check("a raster licence change names only the licence as manual",
+          got.get("manual_reasons") == "license" and "rasters" in got.get("roles", ""))
     sync.upstream.probe = lambda: copy.deepcopy(old)
     for upd, msg in (("2999-01-01T00:00:00Z", "commit its state"),
                      ("2026-01-01T00:00:00Z", "rerun publish.yml")):

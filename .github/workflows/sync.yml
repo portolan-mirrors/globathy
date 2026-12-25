@@ -51,6 +51,7 @@ jobs:
       changed: ${{ steps.detect.outputs.changed }}
       manual: ${{ steps.detect.outputs.manual }}
       roles: ${{ steps.detect.outputs.roles }}
+      manual_reasons: ${{ steps.detect.outputs.manual_reasons }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -224,6 +225,7 @@ jobs:
           PUBLISHED: ${{ needs.sync.result == 'success' && needs.sync.outputs.changed == 'true' }}
           MANUAL: ${{ needs.sync.outputs.manual == 'true' }}
           ROLES: ${{ needs.sync.outputs.roles }}
+          REASONS: ${{ needs.sync.outputs.manual_reasons }}
         run: |
           set -euo pipefail
           find_issue() {
@@ -247,10 +249,10 @@ jobs:
               gh issue close "$number" --comment "The sync and its checks passed again: $RUN_URL"
             fi
           fi
-          if [ "$MANUAL" = "true" ] && [[ ",$ROLES," == *",rasters,"* ]]; then
+          if [ "$MANUAL" = "true" ] && [[ ",$REASONS," == *",rasters,"* ]]; then
             upsert "New GLOBathy raster release needs a rebuild" "figshare changed the raster archive (changed: $ROLES): $RUN_URL. A hosted runner cannot hold it; rebuild by hand as AGENTS.md (Rebuild the rasters) says."
           fi
-          if [ "$MANUAL" = "true" ] && [[ ",$ROLES," == *",license,"* ]]; then
+          if [ "$MANUAL" = "true" ] && [[ ",$REASONS," == *",license,"* ]]; then
             upsert "GLOBathy licence changed on figshare" "An article's licence is no longer CC0 (changed: $ROLES): $RUN_URL. The sync published nothing. Review the new terms before anything is rebuilt; see tools/build_catalog.py LICENSE."
           fi
           if [ "$PUBLISHED" = "true" ]; then
