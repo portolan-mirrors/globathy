@@ -107,13 +107,13 @@ jobs:
           if-no-files-found: error
 
       # Data first (the archived version before the new table), metadata
-      # last. The staged tree holds only what this run rebuilt.
+      # last. work/sync/stage holds only what this run rebuilt.
       - name: Upload the rebuilt data
         if: steps.detect.outputs.changed == 'true' && !inputs.dry_run
         run: |
           set -euo pipefail
-          if [ -n "$(find ../globathy-work/stage -type f 2>/dev/null)" ]; then
-            python tools/upload_data.py --confirm
+          if [ -n "$(find work/sync/stage -type f 2>/dev/null)" ]; then
+            python tools/upload_data.py --data-dir work/sync/stage --confirm
           else
             echo "no data rebuilt"
           fi

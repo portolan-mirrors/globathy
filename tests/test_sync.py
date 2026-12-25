@@ -34,6 +34,8 @@ import sync  # noqa: E402
 import upload_data  # noqa: E402
 
 RES = sync.RES
+REAL = {n: getattr(sync, n) for n in ("download", "footprints_from_published", "exists", "run",
+                                      "live_state", "rebuild_parameters")}
 errors: list[str] = []
 
 
@@ -80,9 +82,23 @@ p = sync.decide(old, new)
 check("licence change: manual, nothing rebuilt or recorded",
       "license" in p["manual"] and not p["rebuild"] and not p["record"])
 
+p = sync.decide(old, copy.deepcopy(old))
 check("no change: nothing to do",
-      sync.decide(old, copy.deepcopy(old)) == {"changed": [], "manual": [], "rebuild": False,
-                                               "record": False})
+      not p["changed"] and not p["manual"] and not p["rebuild"] and not p["record"])
+
+new = copy.deepcopy(old)
+new["articles"]["rasters"]["modified_date"] = "2023-01-01T00:00:00Z"
+p = sync.decide(old, new)
+check("raster metadata only: recorded, not manual",
+      p["manual"] == [] and not p["rebuild"] and p["record"]
+      and p["store"]["articles"]["rasters"]["modified_date"] == "2023-01-01T00:00:00Z")
+
+new = copy.deepcopy(old)
+new["articles"]["rasters"]["files"][0]["md5"] = "z"
+new["collection"]["version"] = 2
+p = sync.decide(old, new)
+check("raster files and collection version: manual, nothing recorded",
+      p["manual"] == ["rasters"] and not p["record"])
 
 # main(): rasters and scripts change; the raster record must stay the old one.
 with tempfile.TemporaryDirectory() as td:
@@ -90,6 +106,9 @@ with tempfile.TemporaryDirectory() as td:
     state, work = td / "state", td / "work"
     state.mkdir()
     (state / "upstream.json").write_text(json.dumps(old))
+    (state / "assets.json").write_text(json.dumps(
+        {"built": "2026-01-01T00:00:00Z", "parameters": {"size": 5, "sha256": "s"}}))
+    sync.live_state = lambda: {"updated": "2026-01-01T00:00:00Z", "size": 5}
     new = copy.deepcopy(old)
     new["articles"]["rasters"]["files"][0]["md5"] = "z"
     new["articles"]["scripts"]["modified_date"] = "2023-01-01T00:00:00Z"
@@ -107,6 +126,114 @@ with tempfile.TemporaryDirectory() as td:
     check("main regenerates the STAC", any("build_catalog.py" in c[0] for c in calls))
     summary = json.loads((work / "summary.json").read_text())
     check("main reports the rasters as manual", summary["manual"] == ["rasters"])
+    check("a metadata-only record moves built",
+          json.loads((state / "assets.json").read_text())["built"] > "2026-01-01T00:00:00Z")
+
+    # The publication is ahead of the state: stop.
+    (state / "upstream.json").write_text(json.dumps(old))
+    sync.upstream.probe = lambda: copy.deepcopy(old)
+    sync.live_state = lambda: {"updated": "2999-01-01T00:00:00Z", "size": 5}
+    try:
+        sync.main([])
+        stopped = False
+    except SystemExit:
+        stopped = True
+    check("a publication newer than the state stops the run", stopped)
+
+    # The live table differs, figshare does not: resume, not a clean week.
+    seen = []
+    sync.live_state = lambda: {"updated": "2026-01-01T00:00:00Z", "size": 6}
+    real_rebuild = sync.rebuild_parameters
+    sync.rebuild_parameters = lambda live, o, assets: seen.append(True) or True
+    sync.main([])
+    sync.rebuild_parameters = real_rebuild
+    check("a live table of another size makes the run rebuild", seen == [True])
+
+# rebuild_parameters: archive, identical, resume, and the hard stop.
+with tempfile.TemporaryDirectory() as td:
+    td = Path(td)
+    sync.WORK, sync.STATE = td / "work", td / "state"
+    sync.WORK.mkdir()
+    sync.STATE.mkdir()
+    import zipfile
+    zp = td / "params.zip"
+    with zipfile.ZipFile(zp, "w") as z:
+        z.writestr(sync.CSV_NAME, "x")
+    files = {"recorded": td / "recorded.parquet", "other": td / "other.parquet"}
+    files["recorded"].write_bytes(b"recorded")
+    files["other"].write_bytes(b"other")
+    rec_sha = sync.sha256(files["recorded"])
+
+    def scenario(live_file, archive, rebuilt):
+        """live_file: what the bucket's table holds; archive: whether the
+        recorded table is archived in the bucket; rebuilt: what the build makes."""
+        def fake_download(url, dest, md5=None):
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            src = zp if url == "u" else (files["recorded"] if "versions" in url else files[live_file])
+            dest.write_bytes(src.read_bytes())
+            return dest
+        sync.download = fake_download
+        sync.footprints_from_published = lambda dest: fake_download("live", sync.WORK / "published.parquet")
+        sync.exists = lambda url: archive
+        steps = []
+
+        def fake_run(*args):
+            steps.append(Path(args[0]).name)
+            if args[0].endswith("build_parameters.py"):
+                out = Path(args[args.index("--out") + 1])
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(files[rebuilt].read_bytes())
+            if args[0].endswith("build_pmtiles.py"):
+                Path(args[2]).write_bytes(b"pm")
+        sync.run = fake_run
+        assets = {"built": "b", "parameters": {"size": 8, "sha256": rec_sha, "rows": 1},
+                  "versions": []}
+        (sync.STATE / "assets.json").write_text(json.dumps(assets))
+        live = copy.deepcopy(old)
+        live["articles"]["parameters"]["files"][0]["download_url"] = "u"
+        live["articles"]["hav"]["files"][0]["download_url"] = "u"
+        try:
+            ok = sync.rebuild_parameters(live, old, assets)
+        except SystemExit:
+            ok = "stopped"
+        stage = sync.stage_dir()
+        staged = sorted(str(p.relative_to(stage)) for p in stage.rglob("*") if p.is_file()) \
+            if stage.exists() else []
+        return ok, staged, steps, assets["versions"]
+
+    ok, staged, steps, versions = scenario("recorded", False, "other")
+    check("new table: archive and table staged, version recorded",
+          ok is True and len(versions) == 1 and staged == [
+              "lake-parameters/globathy-lake-parameters.parquet",
+              "lake-parameters/globathy-lake-parameters.pmtiles",
+              "lake-parameters/versions/figshare-v1-v1.parquet"])
+    ok, staged, steps, versions = scenario("recorded", False, "recorded")
+    check("identical table: nothing staged, no version",
+          ok is False and staged == [] and versions == [] and "build_pmtiles.py" not in steps)
+    ok, staged, steps, versions = scenario("other", True, "recorded")
+    check("resume to the recorded table: table restaged, no version",
+          ok is True and versions == [] and "lake-parameters/globathy-lake-parameters.parquet" in staged)
+    ok, staged, steps, versions = scenario("other", False, "other")
+    check("unknown live table and no archive: stop", ok == "stopped")
+for n, f in REAL.items():
+    setattr(sync, n, f)
+
+# check_live: a live collection newer than the build fails; equal passes.
+import io  # noqa: E402
+import urllib.error  # noqa: E402
+real_urlopen = sync.urllib.request.urlopen
+for live_updated, built, want in (("2026-02-01T00:00:00Z", "2026-01-01T00:00:00Z", 2),
+                                  ("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", 0),
+                                  (None, "2026-01-01T00:00:00Z", 0)):
+    def fake_urlopen(req, timeout=None, u=live_updated):
+        if u is None:
+            raise urllib.error.HTTPError(req.full_url, 404, "nf", {}, None)
+        body = io.BytesIO(json.dumps({"updated": u}).encode())
+        body.__enter__ = lambda: body
+        return body
+    sync.urllib.request.urlopen = fake_urlopen
+    check(f"check_live live={live_updated} built={built}", len(sync.check_live(built)) == want)
+sync.urllib.request.urlopen = real_urlopen
 
 # Footprints: raster_bbox -> col0, row0, width, height.
 with tempfile.TemporaryDirectory() as td:

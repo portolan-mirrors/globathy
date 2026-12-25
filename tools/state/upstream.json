@@ -1,0 +1,82 @@
+{
+ "collection": {
+  "id": 5243309,
+  "doi": "10.6084/m9.figshare.c.5243309.v1",
+  "version": 1,
+  "modified_date": "2022-01-26T14:15:03Z"
+ },
+ "articles": {
+  "rasters": {
+   "id": 13404635,
+   "title": "GLOBathy Bathymetry Rasters",
+   "doi": "10.6084/m9.figshare.13404635.v1",
+   "version": 1,
+   "license": "CC0",
+   "published_date": "2022-01-26T14:15:01Z",
+   "modified_date": "2022-01-26T14:15:02Z",
+   "files": [
+    {
+     "id": 28919850,
+     "name": "Bathymetry_Rasters.zip",
+     "size": 16727583261,
+     "md5": "d848696696b5187541a7b572a9871cbe",
+     "download_url": "https://ndownloader.figshare.com/files/28919850"
+    }
+   ]
+  },
+  "parameters": {
+   "id": 13402070,
+   "title": "GLOBathy Waterbodies Maximum Depth and Geophysical Parameters",
+   "doi": "10.6084/m9.figshare.13402070.v1",
+   "version": 1,
+   "license": "CC0",
+   "published_date": "2022-01-26T14:15:01Z",
+   "modified_date": "2022-01-26T14:15:01Z",
+   "files": [
+    {
+     "id": 28919991,
+     "name": "GLOBathy_basic_parameters.zip",
+     "size": 115568963,
+     "md5": "0d4af9b1a394e37ebe29058bfd3c8d69",
+     "download_url": "https://ndownloader.figshare.com/files/28919991"
+    }
+   ]
+  },
+  "hav": {
+   "id": 13402124,
+   "title": "GLOBathy Waterbodies head-Area-Volume Relationships",
+   "doi": "10.6084/m9.figshare.13402124.v1",
+   "version": 1,
+   "license": "CC0",
+   "published_date": "2022-01-26T14:15:01Z",
+   "modified_date": "2022-01-26T14:15:02Z",
+   "files": [
+    {
+     "id": 28917783,
+     "name": "GLOBathy_hAV_relationships.nc",
+     "size": 525404045,
+     "md5": "c53b7ecac9f15b63c6642585492d3875",
+     "download_url": "https://ndownloader.figshare.com/files/28917783"
+    }
+   ]
+  },
+  "scripts": {
+   "id": 13402064,
+   "title": "GLOBathy Python Scripts",
+   "doi": "10.6084/m9.figshare.13402064.v1",
+   "version": 1,
+   "license": "CC0",
+   "published_date": "2022-01-26T14:15:00Z",
+   "modified_date": "2022-01-26T14:15:01Z",
+   "files": [
+    {
+     "id": 28917078,
+     "name": "GLOBathy_python_scripts.zip",
+     "size": 8446,
+     "md5": "aa44b5102f04499cd56558c87424a844",
+     "download_url": "https://ndownloader.figshare.com/files/28917078"
+    }
+   ]
+  }
+ }
+}

@@ -137,6 +137,12 @@ def main() -> int:
         help="re-upload everything; skip the remote listing",
     )
     parser.add_argument(
+        "--data-dir",
+        type=Path,
+        help="walk this staging directory instead of data_dir (the sync stages "
+        "its rebuild in a directory of its own)",
+    )
+    parser.add_argument(
         "--via-proxy",
         action="store_true",
         help="write through the data.source.coop gateway with source-coop CLI "
@@ -147,6 +153,8 @@ def main() -> int:
     config = load_config()
     if args.via_proxy:
         config = via_proxy(config)
+    if args.data_dir:
+        config = {**config, "data_dir": str(args.data_dir.resolve())}
     base = data_root(config)
 
     stale = unedited_sentinels(config)

@@ -8,8 +8,9 @@ record this catalog was built from is ``tools/state/upstream.json``.
     python tools/upstream.py            # print the live record
     python tools/upstream.py --write    # store it as the build's record
     python tools/upstream.py --diff     # exit 3 if the live record differs
-    python tools/upstream.py --file rasters > live.json   # url and md5 of one file
-    python tools/upstream.py --write --from live.json      # store a saved record
+    python tools/upstream.py > live.json                         # save the record
+    python tools/upstream.py --from live.json --file rasters     # url and md5
+    python tools/upstream.py --write --from live.json            # store it
 
 A rebuild saves the live record first, downloads the files it names, and
 stores that same saved record at the end, so the state never names files

@@ -13,14 +13,17 @@ One run:
    rasters did not change. The outgoing table is downloaded, checked against
    its recorded sha256, and staged as ``versions/<label>.parquet``: an
    earlier version is never overwritten. Then the state and the STAC are
-   regenerated, ready for ``tools/upload_data.py`` and ``tools/publish.py``.
-   If a previous run uploaded and then failed before its commit, the live
-   table is newer than the record; the run then finds the recorded table
-   archived in the bucket and resumes. A rebuilt table equal to the recorded
-   one stages nothing.
+   regenerated, ready for ``tools/upload_data.py --data-dir work/sync/stage``
+   and ``tools/publish.py``.
+   A rebuilt table equal to the recorded one stages nothing.
+   Every run first compares the publication with the state. A live
+   collection newer than the state (a sync whose commit failed) stops the
+   run. A live table of another size (a run that uploaded and failed) makes
+   the run rebuild, find the recorded table archived in the bucket, and
+   resume, figshare change or not.
 4. Only metadata changed (the scripts article, an article's version or date
-   with the same files, the collection): record it and regenerate the STAC.
-   Nothing is downloaded or uploaded but the metadata.
+   with the same files, the collection): record it, move ``built``, and
+   regenerate the STAC. Nothing is downloaded or uploaded but the metadata.
 5. The raster archive changed: 17 GB zipped and 18 GB unzipped do not fit on
    a hosted runner, so the run rebuilds nothing, keeps the old record, and
    reports ``manual=true``; the workflow opens an issue for a rebuild with
@@ -56,6 +59,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import stage_state  # noqa: E402
 import upstream  # noqa: E402
 from build_rasters import RES  # noqa: E402
 
@@ -68,8 +72,9 @@ CSV_NAME = "GLOBathy_basic_parameters/GLOBathy_basic_parameters(ALL_LAKES).csv"
 
 
 def stage_dir() -> Path:
-    from publish import load_config
-    return (ROOT / load_config()["data_dir"]).resolve()
+    """Where a sync stages what it rebuilt, in the bucket's layout: a directory
+    of its own, never the maintainer's data_dir, so it can be emptied."""
+    return WORK / "stage"
 
 
 def output(**kv) -> None:
@@ -147,15 +152,37 @@ def run(*args: str) -> None:
     subprocess.run([sys.executable, *args], check=True)
 
 
+def live_state() -> dict | None:
+    """The published table's size and the lake-parameters collection's
+    ``updated``; None before the first publication."""
+    url = f"{PUBLIC}/lake-parameters/collection.json"
+    req = urllib.request.Request(url, headers={"User-Agent": upstream.USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            coll = json.load(r)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise
+    head = urllib.request.Request(f"{PUBLIC}/{TABLE}", method="HEAD",
+                                  headers={"User-Agent": upstream.USER_AGENT})
+    with urllib.request.urlopen(head, timeout=60) as r:
+        size = int(r.headers["Content-Length"])
+    return {"updated": coll.get("updated", ""), "size": size}
+
+
 def rebuild_parameters(live: dict, old_state: dict, assets: dict) -> bool:
-    """Rebuild the table; False when it came out byte-identical.
+    """Rebuild the table into the sync's stage; False when nothing is staged.
 
     The outgoing table must be the one tools/state/assets.json records. One
     exception: a run that uploaded and then failed before its commit leaves
-    a newer table live and the outgoing one archived in the bucket under the
+    another table live and the recorded one archived in the bucket under the
     label this run computes too. That archive, checked against the recorded
-    sha256, lets the rerun finish instead of stopping for good."""
+    sha256, lets the rerun finish: it stages the rebuild even when it equals
+    the recorded table, so the bucket goes back in step with the state."""
     stage = stage_dir()
+    if stage.exists():
+        shutil.rmtree(stage)
     pa_, hav = live["articles"]["parameters"], live["articles"]["hav"]
     zpath = download(pa_["files"][0]["download_url"], WORK / pa_["files"][0]["name"],
                      pa_["files"][0]["md5"])
@@ -169,52 +196,63 @@ def rebuild_parameters(live: dict, old_state: dict, assets: dict) -> bool:
     vdir = stage / "lake-parameters" / "versions"
     vdir.mkdir(parents=True, exist_ok=True)
     archived = f"{PUBLIC}/lake-parameters/versions/{label}.parquet"
-    if sha256(published) == old["sha256"]:
+    resuming = sha256(published) != old["sha256"]
+    if not resuming:
         # Archive the outgoing table before anything replaces it.
         published.rename(vdir / f"{label}.parquet")
     elif exists(archived) and sha256(download(archived, WORK / "archived.parquet")) == old["sha256"]:
-        print(f"resuming: the outgoing table is already archived as {label}")
+        print(f"resuming: the recorded table is already archived as {label}")
     else:
         raise SystemExit("the published table differs from tools/state/assets.json and no "
                          "archive of the recorded one exists: something else wrote to the "
                          "bucket; find it before syncing")
-    entry = {"label": label, "size": old["size"], "sha256": old["sha256"],
-             "rows": old["rows"], "built": assets["built"]}
     out = stage / TABLE
     run(str(ROOT / "tools" / "build_parameters.py"), "--csv", str(WORK / CSV_NAME),
         "--nc", str(nc), "--scan", str(WORK / "scan.parquet"), "--out", str(out))
-    if sha256(out) == old["sha256"]:
-        # Same bytes as the recorded table: nothing to version or upload.
-        shutil.rmtree(stage / "lake-parameters")
+    same = sha256(out) == old["sha256"]
+    if same and not resuming:
+        # Same bytes as the live, recorded table: nothing to version or upload.
+        shutil.rmtree(stage)
         print("the rebuilt table equals the recorded one; nothing staged")
         return False
     run(str(ROOT / "tools" / "build_pmtiles.py"), str(out), str(out.with_suffix(".pmtiles")))
-    assets.setdefault("versions", []).append(entry)
-    (STATE / "assets.json").write_text(json.dumps(assets, indent=1) + "\n")
+    if not same:
+        assets.setdefault("versions", []).append(
+            {"label": label, "size": old["size"], "sha256": old["sha256"],
+             "rows": old["rows"], "built": assets["built"]})
+        (STATE / "assets.json").write_text(json.dumps(assets, indent=1) + "\n")
     run(str(ROOT / "tools" / "stage_state.py"), "--stage", str(stage), "--only", "parameters")
     return True
 
 
-def files_changed(old: dict, live: dict, roles: tuple[str, ...]) -> bool:
-    return any(old["articles"][r]["files"] != live["articles"][r]["files"] for r in roles)
-
-
 def decide(old: dict, live: dict, force: bool = False) -> dict:
-    """What a run does, from the stored and the live record alone."""
+    """What a run does, from the stored and the live record alone.
+
+    ``store`` is the record to write: the live one, except that while the
+    raster files differ the raster article and the collection keep their old
+    entries, so every run keeps reporting the pending rebuild and none
+    records it. ``record`` is whether ``store`` differs from the old record."""
     roles = upstream.changed_roles(old, live)
-    if live["collection"]["version"] != old["collection"]["version"]:
+    if live["collection"] != old["collection"]:
         roles.append("collection")
-    manual = []
-    if "rasters" in roles:
-        manual.append("rasters")
     licences = {r: a["license"] for r, a in live["articles"].items() if a["license"] != "CC0"}
+    rasters = files_changed(old, live, ("rasters",))
+    manual = (["rasters"] if rasters else []) + (["license"] if licences else [])
     if licences:
         # New terms need a person: publish nothing, record nothing.
-        return {"changed": roles, "manual": manual + ["license"], "rebuild": False,
-                "record": False, "licences": licences}
+        return {"changed": roles, "manual": manual, "rebuild": False, "record": False,
+                "store": old}
+    store = json.loads(json.dumps(live))
+    if rasters:
+        store["articles"]["rasters"] = old["articles"]["rasters"]
+        store["collection"] = old["collection"]
     rebuild = force or files_changed(old, live, ("parameters", "hav"))
-    record = bool({"parameters", "hav", "scripts", "collection"} & set(roles))
-    return {"changed": roles, "manual": manual, "rebuild": rebuild, "record": record}
+    return {"changed": roles, "manual": manual, "rebuild": rebuild,
+            "record": store != old, "store": store}
+
+
+def files_changed(old: dict, live: dict, roles: tuple[str, ...]) -> bool:
+    return any(old["articles"][r]["files"] != live["articles"][r]["files"] for r in roles)
 
 
 def check_live(built: str) -> list[str]:
@@ -253,31 +291,45 @@ def main(argv=None) -> int:
             print("commit the newer state first: rerun the sync's commit job, or the sync")
         return 1 if newer else 0
     old = json.loads((STATE / "upstream.json").read_text())
+    assets = json.loads((STATE / "assets.json").read_text())
     live = upstream.probe()
     plan = decide(old, live, a.force)
     WORK.mkdir(parents=True, exist_ok=True)
     summary = {"changed": plan["changed"], "rebuilt": [], "manual": plan["manual"]}
+    # The publication must match the state before anything else happens. A
+    # run that uploaded and failed leaves it out of step even when figshare
+    # did not change, and must not end as a clean no-change week.
+    pub = live_state()
+    if pub and pub["updated"] > assets["built"]:
+        raise SystemExit(f"the publication (updated {pub['updated']}) is newer than "
+                         f"tools/state (built {assets['built']}): a sync published and its "
+                         "commit failed; rerun that commit job")
+    if pub and pub["size"] != assets["parameters"]["size"] and not plan["rebuild"]:
+        if "license" in plan["manual"]:
+            raise SystemExit("the live table differs from the state and the licence changed")
+        print("the live table differs from tools/state: resuming an interrupted sync")
+        plan["rebuild"] = True
     if a.probe_only:
         print(json.dumps(summary))
         return 0
+    rebuilt = False
     if plan["rebuild"]:
-        assets = json.loads((STATE / "assets.json").read_text())
-        if rebuild_parameters(live, old, assets):
+        rebuilt = rebuild_parameters(live, old, assets)
+        if rebuilt:
             summary["rebuilt"].append("lake-parameters")
-    record = plan["record"] or bool(summary["rebuilt"])
+    record = plan["record"] or rebuilt
     if record:
-        # Keep the old raster record until the rasters are rebuilt by hand,
-        # so every run keeps reporting them.
-        new = json.loads(json.dumps(live))
-        if "rasters" in plan["changed"]:
-            new["articles"]["rasters"] = old["articles"]["rasters"]
-            if new["collection"] != old["collection"]:
-                new["collection"] = old["collection"]
-        (STATE / "upstream.json").write_text(json.dumps(new, indent=1) + "\n")
+        (STATE / "upstream.json").write_text(json.dumps(plan["store"], indent=1) + "\n")
+        if not rebuilt:
+            # A metadata-only change is a new build of the metadata: its
+            # ``updated`` moves, so publish.yml's --check-live sees it.
+            assets = json.loads((STATE / "assets.json").read_text())
+            assets["built"] = stage_state.now()
+            (STATE / "assets.json").write_text(json.dumps(assets, indent=1) + "\n")
         run(str(ROOT / "tools" / "build_catalog.py"))
     (WORK / "summary.json").write_text(json.dumps(summary))
     output(changed=str(record).lower(), manual=str(bool(summary["manual"])).lower(),
-           roles=",".join(plan["changed"] + (["license"] if "licences" in plan else []))
+           roles=",".join(plan["changed"] + [m for m in plan["manual"] if m == "license"])
            or "none")
     return 0
 
