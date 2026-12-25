@@ -80,8 +80,10 @@ python tests/run_all.py
 From this VM, with the source-coop CLI login, through the `source-coop-proxy`
 AWS profile, whose `credential_process` is
 `source-coop creds`, so a long upload refreshes its credentials. Do not export
-the credentials into the shell: exported keys send boto3 to AWS S3 instead of
-the gateway.
+the credentials into the shell (unset any that are): exported
+`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` take precedence over
+`AWS_PROFILE` and are never refreshed, so a long upload fails once they
+expire.
 
 ```bash
 AWS_PROFILE=source-coop-proxy python tools/upload_data.py --via-proxy --confirm   # data first

@@ -409,10 +409,7 @@ def raster_style() -> dict:
             "RGBA pixels. Cells with no lake are transparent. Needs maplibre-cog-protocol "
             "for cog:// sources."),
         "sources": {
-            "basemap": {"type": "raster", "tileSize": 256,
-                        "attribution": "Esri, HERE, Garmin, (c) OpenStreetMap contributors",
-                        "tiles": ["https://services.arcgisonline.com/ArcGIS/rest/services/"
-                                  "Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"]},
+            "basemap": BASEMAP,
             "globathy": {"type": "raster", "tileSize": 256,
                          "url": f"cog://{PUBLIC}/bathymetry/overview.tif",
                          "attribution": "GLOBathy (Khazaei et al. 2022), CC0 1.0"},
@@ -607,10 +604,7 @@ def point_style(name: str, field: str, colours: list[str], description: str) -> 
         "name": name,
         "metadata": described(description),
         "sources": {
-            "basemap": {"type": "raster", "tileSize": 256,
-                        "attribution": "Esri, HERE, Garmin, (c) OpenStreetMap contributors",
-                        "tiles": ["https://services.arcgisonline.com/ArcGIS/rest/services/"
-                                  "Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"]},
+            "basemap": BASEMAP,
             "lakes": {"type": "vector",
                       "url": f"pmtiles://{PUBLIC}/lake-parameters/globathy-lake-parameters.pmtiles",
                       "attribution": "GLOBathy (Khazaei et al. 2022), CC0 1.0; HydroLAKES"},
