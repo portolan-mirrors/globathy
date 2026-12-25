@@ -20,7 +20,8 @@ kept, and the conflict is counted. The build then re-reads every lake from
 the written tiles and fails if any pixel that was not a counted conflict
 differs from upstream.
 
-Steps (each skips work already done, unless ``--force``):
+Steps (``scan`` and ``tiles`` skip work already done, unless ``--force``;
+rebuild a new upstream release with ``--force`` or in a fresh WORK):
 
     python tools/build_rasters.py scan    --src DIR --work WORK
     python tools/build_rasters.py tiles   --src DIR --work WORK --out STAGE
@@ -220,10 +221,10 @@ def _translate_cog(tmp: Path, out: Path, resampling: str) -> None:
 
 
 def _build_tile(args) -> dict:
-    (tx, ty), lakes, out_root, work = args
+    (tx, ty), lakes, out_root, work, force = args
     tid, gid = tile_id(tx, ty), group_path(tx, ty)
     manifest = work / "tiles" / f"{tid}.json"
-    if manifest.exists():
+    if manifest.exists() and not force:
         return json.loads(manifest.read_text())
     west, south, east, north = tile_bounds(tx, ty)
     depth = np.full((TILE_PX, TILE_PX), NODATA, np.float32)
@@ -294,14 +295,14 @@ def _build_tile(args) -> dict:
     return rec
 
 
-def tiles(work: Path, out: Path, workers: int) -> None:
+def tiles(work: Path, out: Path, workers: int, force: bool = False) -> None:
     lakes = load_scan(work)
     plan = tile_plan(lakes)
     print(f"tiles: {len(plan)} tiles touched by {len(lakes)} lakes", flush=True)
     # Biggest tiles first, so the long ones do not start last.
     jobs = sorted(plan.items(), key=lambda kv: -sum(l["n_valid"] for l in kv[1]))
     with Pool(workers, maxtasksperchild=4) as pool:
-        recs = pool.map(_build_tile, [(t, ls, out, work) for t, ls in jobs], chunksize=1)
+        recs = pool.map(_build_tile, [(t, ls, out, work, force) for t, ls in jobs], chunksize=1)
     full = [r for r in recs if not r["empty"]]
     summary = {
         "tiles": len(full),
@@ -357,8 +358,14 @@ def verify(work: Path, out: Path, workers: int) -> None:
     if bad or lost != expected:
         raise SystemExit("verify: the mosaic does not reproduce upstream")
     covered = sum(l["n_valid"] for l in lakes)
+    written = sum(r["n_valid"] for r in meta["tiles"])
+    if covered != written + lost:
+        raise SystemExit(f"verify: {covered} upstream pixels, {written} written + {lost} lost")
+    # Tied to the tiles.json it checked, so stage_state.py can refuse a stale one.
     (work / "verify.json").write_text(json.dumps(
-        {"bad_lakes": bad, "lost_pixels": lost, "upstream_valid_pixels": covered}))
+        {"bad_lakes": bad, "lost_pixels": lost, "upstream_valid_pixels": covered,
+         "written_pixels": written, "tiles_json_sha256": sha256(work / "tiles.json"),
+         "scan_sha256": sha256(work / "scan.parquet")}))
 
 
 # --------------------------------------------------------------------------
@@ -429,7 +436,7 @@ def main(argv=None) -> None:
     if a.step == "scan":
         scan(a.src, a.work, a.force)
     elif a.step == "tiles":
-        tiles(a.work, a.out, a.workers)
+        tiles(a.work, a.out, a.workers, a.force)
     elif a.step == "verify":
         verify(a.work, a.out, a.workers)
     else:

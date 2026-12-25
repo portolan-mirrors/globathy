@@ -8,6 +8,12 @@ record this catalog was built from is ``tools/state/upstream.json``.
     python tools/upstream.py            # print the live record
     python tools/upstream.py --write    # store it as the build's record
     python tools/upstream.py --diff     # exit 3 if the live record differs
+    python tools/upstream.py --file rasters > live.json   # url and md5 of one file
+    python tools/upstream.py --write --from live.json      # store a saved record
+
+A rebuild saves the live record first, downloads the files it names, and
+stores that same saved record at the end, so the state never names files
+that were not built.
 
 figshare refuses some browser-like User-Agents; the API answers this
 script's plain one.
@@ -84,8 +90,16 @@ def main(argv=None) -> int:
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--write", action="store_true")
     g.add_argument("--diff", action="store_true")
+    g.add_argument("--file", choices=list(ARTICLES),
+                   help="print the download URL and MD5 of this article's file")
+    ap.add_argument("--from", dest="src", type=Path,
+                    help="use this saved record (the output of a plain run) instead of probing")
     a = ap.parse_args(argv)
-    live = probe()
+    live = json.loads(a.src.read_text()) if a.src else probe()
+    if a.file:
+        f = live["articles"][a.file]["files"][0]
+        print(f["download_url"], f["md5"])
+        return 0
     if a.write:
         STATE.parent.mkdir(parents=True, exist_ok=True)
         STATE.write_text(json.dumps(live, indent=1) + "\n")

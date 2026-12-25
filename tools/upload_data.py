@@ -154,7 +154,7 @@ def main() -> int:
         print("catalog.publish.yaml still carries template values:")
         for value in stale:
             print(f"  {value}")
-        print("\nEdit write_prefix and public_base, then see SETUP.md.")
+        print("\nEdit write_prefix and public_base in catalog.publish.yaml.")
         return 1
 
     bucket, prefix = split_s3_uri(config["write_prefix"])
@@ -194,7 +194,16 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001 - stop before any upload
         sys.exit(f"cannot build an AWS session: {exc}")
 
-    failed = upload_all(session, bucket, changed, config)
+    # Archived versions first, in their own pass: the live file they keep a
+    # copy of is replaced only once every archive upload succeeded.
+    archive = [u for u in changed if "/versions/" in f"/{u.key}"]
+    rest = [u for u in changed if u not in archive]
+    failed = upload_all(session, bucket, archive, config) if archive else []
+    if failed:
+        print("an archived version failed to upload; nothing else was uploaded",
+              file=sys.stderr)
+    else:
+        failed = upload_all(session, bucket, rest, config)
     if failed:
         print(f"\n{len(failed)} of {len(changed)} file(s) failed:",
               file=sys.stderr)

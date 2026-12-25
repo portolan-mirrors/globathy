@@ -49,7 +49,7 @@ WHERE g.Hylak_id = 1261;
 
 ## Map
 
-The PMTiles hold one point per lake, at its pour point. The default style colours them by `Dmax_use_m` in eight classes (yellow to dark blue); the second style colours them by `Dmean_m` (purples). Lower zooms keep the largest lakes; every lake is in the tiles at zoom 8.
+The PMTiles hold one point per lake, at its pour point. The default style colours them by `Dmax_use_m` in eight classes (yellow to dark blue); the second style colours them by `Dmean_m` (purples). Zoom 0 holds the 1,000 largest lakes by area and each zoom 2.5 times more; every lake is in the tiles at zoom 8.
 
 ## Changes from the upstream files
 

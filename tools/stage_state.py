@@ -50,6 +50,12 @@ def tiles_state(work: Path, stage: Path) -> dict:
     verify = json.loads((work / "verify.json").read_text())
     if verify["bad_lakes"]:
         raise SystemExit("verify.json reports lakes with wrong pixels")
+    # verify.json must belong to these tiles, not to an earlier build.
+    if verify.get("tiles_json_sha256") != sha256(work / "tiles.json"):
+        raise SystemExit("verify.json was written for another tiles.json; rerun verify")
+    written = sum(t["n_valid"] for t in meta["tiles"])
+    if verify["upstream_valid_pixels"] != written + meta["summary"]["conflict_pixels"]:
+        raise SystemExit("verify.json's pixel count does not match the tiles; rerun verify")
     return {"summary": dict(meta["summary"], verified_lake_pixels=verify["upstream_valid_pixels"]),
             "tiles": [{k: t[k] for k in TILE_KEYS} for t in meta["tiles"]]}
 
@@ -73,7 +79,12 @@ def main(argv=None) -> None:
     ap.add_argument("--only", choices=["parameters"],
                     help="refresh the parameter table and PMTiles only (the sync)")
     a = ap.parse_args(argv)
-    assets = json.loads((STATE / "assets.json").read_text()) if a.only else {}
+    old = json.loads((STATE / "assets.json").read_text()) if (STATE / "assets.json").exists() else {}
+    if a.only and not old:
+        raise SystemExit("--only needs an existing tools/state/assets.json")
+    # A full rebuild replaces the files' records but keeps the archived
+    # table versions, which only the sync adds.
+    assets = old if a.only else {"versions": old.get("versions", [])}
     assets["parameters"] = parameters_state(a.stage)
     assets["pmtiles"] = file_meta(a.stage / "lake-parameters" / "globathy-lake-parameters.pmtiles")
     if not a.only:

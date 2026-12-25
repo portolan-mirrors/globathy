@@ -6,7 +6,7 @@ One run:
    compare each article's version, modification date, licence and file MD5s
    with ``tools/state/upstream.json``, the record this catalog was built from.
 2. Nothing changed: print so and stop. Most runs end here.
-3. The parameter CSV or the head-area-volume NetCDF changed: download both
+3. The parameter CSV or the head-area-volume NetCDF files changed: download both
    (about 0.6 GB), check their MD5s against figshare, and rebuild the lake
    parameter GeoParquet and its PMTiles. The lake footprints (raster bounds,
    pixel counts, tiles) are read back from the published table, since the
@@ -14,11 +14,22 @@ One run:
    its recorded sha256, and staged as ``versions/<label>.parquet``: an
    earlier version is never overwritten. Then the state and the STAC are
    regenerated, ready for ``tools/upload_data.py`` and ``tools/publish.py``.
-4. Only the scripts article changed: record it and regenerate the STAC.
+   If a previous run uploaded and then failed before its commit, the live
+   table is newer than the record; the run then finds the recorded table
+   archived in the bucket and resumes. A rebuilt table equal to the recorded
+   one stages nothing.
+4. Only metadata changed (the scripts article, an article's version or date
+   with the same files, the collection): record it and regenerate the STAC.
+   Nothing is downloaded or uploaded but the metadata.
 5. The raster archive changed: 17 GB zipped and 18 GB unzipped do not fit on
    a hosted runner, so the run rebuilds nothing, keeps the old record, and
    reports ``manual=true``; the workflow opens an issue for a rebuild with
    ``tools/build_rasters.py`` on a larger machine (see AGENTS.md).
+6. An article's licence is no longer CC0: nothing is rebuilt, recorded or
+   published; ``manual=true`` and the workflow opens an issue.
+
+``--check-live`` is publish.yml's guard: it fails when the published
+collections are newer than this checkout's state.
 
 Results go to ``$GITHUB_OUTPUT`` (``changed``, ``manual``, ``roles``) and to
 ``work/sync/summary.json``.
@@ -33,8 +44,10 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -111,8 +124,37 @@ def footprints_from_published(dest: Path) -> Path:
     return src
 
 
+def exists(url: str) -> bool:
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": upstream.USER_AGENT})
+    try:
+        with urllib.request.urlopen(req, timeout=60):
+            return True
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return False
+        raise
+
+
+def version_label(old_state: dict, assets: dict) -> str:
+    o = old_state["articles"]
+    label = f"figshare-v{o['parameters']['version']}-v{o['hav']['version']}"
+    if any(v["label"] == label for v in assets.get("versions", [])):
+        label += "-" + assets["parameters"]["sha256"][:8]
+    return label
+
+
+def run(*args: str) -> None:
+    subprocess.run([sys.executable, *args], check=True)
+
+
 def rebuild_parameters(live: dict, old_state: dict, assets: dict) -> bool:
-    """Rebuild the table; False when it came out byte-identical."""
+    """Rebuild the table; False when it came out byte-identical.
+
+    The outgoing table must be the one tools/state/assets.json records. One
+    exception: a run that uploaded and then failed before its commit leaves
+    a newer table live and the outgoing one archived in the bucket under the
+    label this run computes too. That archive, checked against the recorded
+    sha256, lets the rerun finish instead of stopping for good."""
     stage = stage_dir()
     pa_, hav = live["articles"]["parameters"], live["articles"]["hav"]
     zpath = download(pa_["files"][0]["download_url"], WORK / pa_["files"][0]["name"],
@@ -122,77 +164,121 @@ def rebuild_parameters(live: dict, old_state: dict, assets: dict) -> bool:
     with zipfile.ZipFile(zpath) as z:
         z.extract(CSV_NAME, WORK)
     published = footprints_from_published(WORK / "scan.parquet")
-    # Archive the outgoing table before anything replaces it.
     old = assets["parameters"]
-    if sha256(published) != old["sha256"]:
-        raise SystemExit("the published table differs from tools/state/assets.json: something "
-                         "else wrote to the bucket; find it before syncing")
-    o = old_state["articles"]
-    label = f"figshare-v{o['parameters']['version']}-v{o['hav']['version']}"
-    if any(v["label"] == label for v in assets.get("versions", [])):
-        label += "-" + old["sha256"][:8]
+    label = version_label(old_state, assets)
     vdir = stage / "lake-parameters" / "versions"
     vdir.mkdir(parents=True, exist_ok=True)
-    published.rename(vdir / f"{label}.parquet")
-    assets.setdefault("versions", []).append(
-        {"label": label, "size": old["size"], "sha256": old["sha256"],
-         "rows": old["rows"], "built": assets["built"]})
-    (STATE / "assets.json").write_text(json.dumps(assets, indent=1) + "\n")
+    archived = f"{PUBLIC}/lake-parameters/versions/{label}.parquet"
+    if sha256(published) == old["sha256"]:
+        # Archive the outgoing table before anything replaces it.
+        published.rename(vdir / f"{label}.parquet")
+    elif exists(archived) and sha256(download(archived, WORK / "archived.parquet")) == old["sha256"]:
+        print(f"resuming: the outgoing table is already archived as {label}")
+    else:
+        raise SystemExit("the published table differs from tools/state/assets.json and no "
+                         "archive of the recorded one exists: something else wrote to the "
+                         "bucket; find it before syncing")
+    entry = {"label": label, "size": old["size"], "sha256": old["sha256"],
+             "rows": old["rows"], "built": assets["built"]}
     out = stage / TABLE
-    py = sys.executable
-    subprocess.run([py, str(ROOT / "tools" / "build_parameters.py"), "--csv", str(WORK / CSV_NAME),
-                    "--nc", str(nc), "--scan", str(WORK / "scan.parquet"), "--out", str(out)],
-                   check=True)
-    subprocess.run([py, str(ROOT / "tools" / "build_pmtiles.py"), str(out),
-                    str(out.with_suffix(".pmtiles"))], check=True)
+    run(str(ROOT / "tools" / "build_parameters.py"), "--csv", str(WORK / CSV_NAME),
+        "--nc", str(nc), "--scan", str(WORK / "scan.parquet"), "--out", str(out))
     if sha256(out) == old["sha256"]:
-        # Same rows, same bytes: nothing to version. Undo the archive.
-        (vdir / f"{label}.parquet").unlink()
-        assets["versions"].pop()
-        (STATE / "assets.json").write_text(json.dumps(assets, indent=1) + "\n")
-        print("the rebuilt table equals the published one; no new version")
+        # Same bytes as the recorded table: nothing to version or upload.
+        shutil.rmtree(stage / "lake-parameters")
+        print("the rebuilt table equals the recorded one; nothing staged")
         return False
-    subprocess.run([py, str(ROOT / "tools" / "stage_state.py"), "--stage", str(stage),
-                    "--only", "parameters"], check=True)
+    run(str(ROOT / "tools" / "build_pmtiles.py"), str(out), str(out.with_suffix(".pmtiles")))
+    assets.setdefault("versions", []).append(entry)
+    (STATE / "assets.json").write_text(json.dumps(assets, indent=1) + "\n")
+    run(str(ROOT / "tools" / "stage_state.py"), "--stage", str(stage), "--only", "parameters")
     return True
+
+
+def files_changed(old: dict, live: dict, roles: tuple[str, ...]) -> bool:
+    return any(old["articles"][r]["files"] != live["articles"][r]["files"] for r in roles)
+
+
+def decide(old: dict, live: dict, force: bool = False) -> dict:
+    """What a run does, from the stored and the live record alone."""
+    roles = upstream.changed_roles(old, live)
+    if live["collection"]["version"] != old["collection"]["version"]:
+        roles.append("collection")
+    manual = []
+    if "rasters" in roles:
+        manual.append("rasters")
+    licences = {r: a["license"] for r, a in live["articles"].items() if a["license"] != "CC0"}
+    if licences:
+        # New terms need a person: publish nothing, record nothing.
+        return {"changed": roles, "manual": manual + ["license"], "rebuild": False,
+                "record": False, "licences": licences}
+    rebuild = force or files_changed(old, live, ("parameters", "hav"))
+    record = bool({"parameters", "hav", "scripts", "collection"} & set(roles))
+    return {"changed": roles, "manual": manual, "rebuild": rebuild, "record": record}
+
+
+def check_live(built: str) -> list[str]:
+    """Collections whose live ``updated`` is later than this checkout's build:
+    the bucket holds a build this checkout does not know, such as a sync whose
+    commit failed. Publishing this checkout would put older metadata over it."""
+    newer = []
+    for coll in ("bathymetry", "lake-parameters"):
+        url = f"{PUBLIC}/{coll}/collection.json"
+        req = urllib.request.Request(url, headers={"User-Agent": upstream.USER_AGENT})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                live = json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                continue
+            raise
+        if live.get("updated", "") > built:
+            newer.append(f"{coll}: live updated {live['updated']} is after this build, {built}")
+    return newer
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--probe-only", action="store_true")
+    ap.add_argument("--check-live", action="store_true",
+                    help="exit 1 if the publication is newer than tools/state (for publish.yml)")
     ap.add_argument("--force", action="store_true",
                     help="rebuild the parameter table even if figshare did not change")
     a = ap.parse_args(argv)
+    if a.check_live:
+        newer = check_live(json.loads((STATE / "assets.json").read_text())["built"])
+        for line in newer:
+            print(line)
+        if newer:
+            print("commit the newer state first: rerun the sync's commit job, or the sync")
+        return 1 if newer else 0
     old = json.loads((STATE / "upstream.json").read_text())
     live = upstream.probe()
-    roles = upstream.changed_roles(old, live)
-    if live["collection"]["version"] != old["collection"]["version"]:
-        roles.append("collection")
+    plan = decide(old, live, a.force)
     WORK.mkdir(parents=True, exist_ok=True)
-    summary = {"changed": roles, "rebuilt": [], "manual": []}
+    summary = {"changed": plan["changed"], "rebuilt": [], "manual": plan["manual"]}
     if a.probe_only:
         print(json.dumps(summary))
         return 0
-    if "rasters" in roles:
-        summary["manual"].append("rasters")
-    rebuild = a.force or bool({"parameters", "hav"} & set(roles))
-    record = bool({"parameters", "hav", "scripts", "collection"} & set(roles))
-    if rebuild:
+    if plan["rebuild"]:
         assets = json.loads((STATE / "assets.json").read_text())
         if rebuild_parameters(live, old, assets):
             summary["rebuilt"].append("lake-parameters")
-    record = record or bool(summary["rebuilt"])
+    record = plan["record"] or bool(summary["rebuilt"])
     if record:
         # Keep the old raster record until the rasters are rebuilt by hand,
         # so every run keeps reporting them.
         new = json.loads(json.dumps(live))
-        if "rasters" in roles:
+        if "rasters" in plan["changed"]:
             new["articles"]["rasters"] = old["articles"]["rasters"]
+            if new["collection"] != old["collection"]:
+                new["collection"] = old["collection"]
         (STATE / "upstream.json").write_text(json.dumps(new, indent=1) + "\n")
-        subprocess.run([sys.executable, str(ROOT / "tools" / "build_catalog.py")], check=True)
+        run(str(ROOT / "tools" / "build_catalog.py"))
     (WORK / "summary.json").write_text(json.dumps(summary))
     output(changed=str(record).lower(), manual=str(bool(summary["manual"])).lower(),
-           roles=",".join(roles) or "none")
+           roles=",".join(plan["changed"] + (["license"] if "licences" in plan else []))
+           or "none")
     return 0
 
 

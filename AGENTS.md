@@ -30,10 +30,17 @@ Needs about 40 GB of disk for the zip and its contents, 25 GB for the tiles,
 and a machine with 6 or more cores. On a 64-core VM the tiles take about two
 hours.
 
+Save the live figshare record first and build from the files it names; the
+same saved record becomes the state at the end. For a new release, use a
+fresh WORK (or pass `--force` to `scan` and `tiles`): finished tiles are
+otherwise reused.
+
 ```bash
 W=../globathy-work
-curl -sSL -o $W/src/Bathymetry_Rasters.zip https://ndownloader.figshare.com/files/28919850
-md5sum $W/src/Bathymetry_Rasters.zip     # must equal tools/state/upstream.json
+python tools/upstream.py > $W/live.json
+read -r URL MD5 < <(python tools/upstream.py --from $W/live.json --file rasters)
+curl -sSL -o $W/src/Bathymetry_Rasters.zip "$URL"
+echo "$MD5  $W/src/Bathymetry_Rasters.zip" | md5sum -c -     # stop if this fails
 unzip -q $W/src/Bathymetry_Rasters.zip -d /scratch/globathy/extract
 python tools/build_rasters.py scan --src /scratch/globathy/extract/Bathymetry_Rasters --work $W/work
 systemd-run --user --scope -p MemoryMax=40G \
@@ -46,9 +53,11 @@ python tools/build_rasters.py overview --work $W/work --out $W/stage
 so it resumes after a stop. A worker holds two 18,000 x 18,000 arrays (about
 2.6 GB) plus reads; more than 6 workers under a 40 GB cap thrashed the
 memory cgroup in the first build. `verify` re-reads every lake from the
-written tiles and stops unless every pixel equals upstream.
+written tiles and stops unless every pixel equals upstream; `stage_state.py`
+refuses a `verify.json` written for other tiles.
 
-Then the parameter table, visuals, state and STAC:
+Then the parameter table, visuals, state and STAC. Take the parameter zip and
+the NetCDF from the same saved record (`--file parameters`, `--file hav`):
 
 ```bash
 python tools/build_parameters.py \
@@ -59,7 +68,7 @@ python tools/build_pmtiles.py $W/stage/lake-parameters/globathy-lake-parameters.
   $W/stage/lake-parameters/globathy-lake-parameters.pmtiles
 python tools/make_visuals.py --stage $W/stage
 python tools/stage_state.py --work $W/work --stage $W/stage
-python tools/upstream.py --write
+python tools/upstream.py --write --from $W/live.json
 python tools/build_catalog.py
 python tests/run_all.py
 ```
@@ -86,8 +95,13 @@ delete. Data files are uploaded by the sync or by hand, never by
 `sync.yml` runs `tools/sync.py` weekly; its docstring describes each case.
 A failed run opens "Scheduled sync failed". A new raster release opens "New
 GLOBathy raster release needs a rebuild": follow "Rebuild the rasters" above
-and commit `tools/state/`. If a sync published and its commit job failed,
-`publish.yml` stops on the drift; rerun the commit job from the run page.
+and commit `tools/state/`. A licence change opens "GLOBathy licence changed
+on figshare" and publishes nothing; `tools/build_catalog.py` refuses to
+build over a non-CC0 record. If a sync published and its commit job failed,
+`publish.yml` refuses to publish (`tools/sync.py --check-live`: the live
+collections are newer than main's state); rerun the commit job from the run
+page. If the sync job itself failed after an upload, the next run resumes
+from the archive it uploaded.
 
 GitHub disables a scheduled workflow after 60 days without repository
 activity, and this sync commits only when figshare changes. Re-enable it from

@@ -583,7 +583,8 @@ def parameters_collection(st: dict, up: dict) -> dict:
                   "roles": ["visual"], "title": "Lake pour points (PMTiles)",
                   "description": ("Vector tiles of the pour points, layer `lakes`, zooms 0 to "
                                   "8, with Hylak_id, Lake_name, Dmax_use_m, Dmean_m and "
-                                  "Area_km2. Lower zooms keep the largest lakes. Built by "
+                                  "Area_km2. Zoom 0 holds the 1,000 largest lakes by area "
+                                  "and each zoom 2.5 times more. Built by "
                                   "tools/build_pmtiles.py."), **file_fields(pm)},
     }
     for key, (title, _, _, desc) in STYLES.items():
@@ -716,6 +717,11 @@ def build() -> None:
     import rustac
 
     ts, st, up = load("tiles.json"), load("assets.json"), load("upstream.json")
+    # The STAC says CC0 1.0; refuse to say it over a record that says otherwise.
+    other = {r: x["license"] for r, x in up["articles"].items() if x["license"] != "CC0"}
+    if other:
+        raise SystemExit(f"figshare licences are no longer CC0: {other}; review the terms "
+                         "and LICENSE in tools/build_catalog.py before building")
     tiles = [Tile(r) for r in ts["tiles"]]
     if len(tiles) != ts["summary"]["tiles"]:
         raise SystemExit("tiles.json: tile count differs from its summary")
