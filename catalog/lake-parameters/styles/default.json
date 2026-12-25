@@ -2,6 +2,7 @@
   "version": 8,
   "name": "GLOBathy lake parameters: Maximum depth (Dmax_use_m)",
   "metadata": {
+    "description": "Each lake's pour point coloured by the publisher's suggested maximum depth (Dmax_use_m) in eight classes, yellow (shallow) to dark blue (deep).",
     "portolan:description": "Each lake's pour point coloured by the publisher's suggested maximum depth (Dmax_use_m) in eight classes, yellow (shallow) to dark blue (deep)."
   },
   "sources": {

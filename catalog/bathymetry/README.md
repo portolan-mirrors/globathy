@@ -2,7 +2,7 @@
 
 [Open in data browser](https://browser.portolan-sdi.org/#/external/data.source.coop/portolan-mirrors/globathy/bathymetry/collection.json) · [Source repository](https://github.com/portolan-mirrors/globathy) · [Report a problem](https://github.com/portolan-mirrors/globathy/issues) · [Hosting repository](https://source.coop/portolan-mirrors/globathy)
 
-Modelled bathymetry of every HydroLAKES lake and reservoir, at 1 arc-second (about 31 m), from [GLOBathy](https://doi.org/10.1038/s41597-022-01132-9) (Khazaei et al. 2022, NCAR). Each pixel holds the estimated depth below the lake surface, in metres. The publisher made these maps by the distance method: within each lake, depth grows in proportion to the distance from the shore, up to the lake's estimated maximum depth at the point farthest from any shore ([how GLOBathy was made](../README.md#how-globathy-was-made)). Use them where no survey exists: regional and global water storage, hydrodynamic and thermal lake models, habitat and carbon studies over many lakes. Read the [agent guide](AGENTS.md) before you query.
+Modelled bathymetry of every HydroLAKES lake and reservoir, at 1 arc-second (about 31 m), from [GLOBathy](https://doi.org/10.1038/s41597-022-01132-9) (Khazaei et al. 2022, NCAR). Each pixel holds the estimated depth below the lake surface, in metres. The publisher made these maps by the distance method: within each lake, depth grows in proportion to the distance from the shore, up to the lake's estimated maximum depth at the point farthest from any shore ([how GLOBathy was made](../README.md#how-globathy-was-made)). The authors made them because the global lake datasets before them "lack the bathymetric information needed to accurately and/or realistically depict geophysical conditions in the global inland waterbody systems and support long-term modeling of physical and biogeochemical processes and water balance simulations" (Khazaei et al. 2022). Read the [agent guide](AGENTS.md) before you query.
 
 License: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/), from the authors; no attribution is required, but cite [the data descriptor](../README.md#license-and-citation).
 
@@ -51,7 +51,7 @@ To cut out one whole lake by name, see the [catalog agent guide](../AGENTS.md#ge
 
 ## Known limitations
 
-- Modelled, not measured: every lake is a smooth bowl around its point farthest from shore. Islands, sills, multiple basins and steep shores are not represented. The paper validates maximum depth against 1,503 observed lakes, and shows the depth maps against a few surveyed lakes in its Supplementary Figure S1; there is no per-pixel accuracy figure.
+- Modelled, not measured: every lake is a smooth bowl around its point farthest from shore. Sills, multiple basins and steep shores are not represented. The paper validates maximum depth against 1,503 observed lakes, and shows the depth maps against a few surveyed lakes in its Supplementary Figure S1; there is no per-pixel accuracy figure.
 - The outlines are HydroLAKES polygons rasterized at 1 arc-second. A lake narrower than a pixel or two has few pixels.
 - Pixel areas shrink with latitude; see the [agent guide](AGENTS.md) before you sum pixels into areas or volumes.
 - The publisher's metadata names no date for the depth maps beyond the publication on 2022-01-26, which is the items' `datetime`.

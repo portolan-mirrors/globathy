@@ -45,14 +45,16 @@ unzip -q $W/src/Bathymetry_Rasters.zip -d /scratch/globathy/extract
 python tools/build_rasters.py scan --src /scratch/globathy/extract/Bathymetry_Rasters --work $W/work
 systemd-run --user --scope -p MemoryMax=40G \
   python tools/build_rasters.py tiles --work $W/work --out $W/stage --workers 6
-python tools/build_rasters.py verify --work $W/work --out $W/stage --workers 12
+systemd-run --user --scope -p MemoryMax=40G \
+  python tools/build_rasters.py verify --work $W/work --out $W/stage --workers 6
 python tools/build_rasters.py overview --work $W/work --out $W/stage
 ```
 
 `tiles` keeps per-tile manifests in `work/tiles/` and skips finished tiles,
 so it resumes after a stop. A worker holds two 18,000 x 18,000 arrays (about
 2.6 GB) plus reads; more than 6 workers under a 40 GB cap thrashed the
-memory cgroup in the first build. `verify` re-reads every lake from the
+memory cgroup in the first build, and `verify` with 12 workers was killed
+by the OOM killer. `verify` re-reads every lake from the
 written tiles and stops unless every pixel equals upstream; `stage_state.py`
 refuses a `verify.json` written for other tiles.
 
@@ -75,12 +77,15 @@ python tests/run_all.py
 
 ## Publish
 
-From this VM, with the source-coop CLI login:
+From this VM, with the source-coop CLI login, through the `source-coop-proxy`
+AWS profile, whose `credential_process` is
+`source-coop creds`, so a long upload refreshes its credentials. Do not export
+the credentials into the shell: exported keys send boto3 to AWS S3 instead of
+the gateway.
 
 ```bash
-eval "$(~/.cargo/bin/source-coop creds --format env)"
-env -u AWS_PROFILE python tools/upload_data.py --via-proxy --confirm   # data first
-env -u AWS_PROFILE python tools/publish.py --via-proxy --confirm       # then metadata
+AWS_PROFILE=source-coop-proxy python tools/upload_data.py --via-proxy --confirm   # data first
+AWS_PROFILE=source-coop-proxy python tools/publish.py --via-proxy --confirm       # then metadata
 python tests/test_doc_queries.py
 ```
 

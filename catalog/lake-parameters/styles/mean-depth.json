@@ -2,6 +2,7 @@
   "version": 8,
   "name": "GLOBathy lake parameters: Mean depth (Dmean_m)",
   "metadata": {
+    "description": "Each lake's pour point coloured by the mean depth of its raster (Dmean_m) in the same eight classes, light to dark purple.",
     "portolan:description": "Each lake's pour point coloured by the mean depth of its raster (Dmean_m) in the same eight classes, light to dark purple."
   },
   "sources": {

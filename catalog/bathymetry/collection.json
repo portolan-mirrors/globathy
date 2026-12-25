@@ -377,8 +377,19 @@
       ],
       "title": "Maximum lake depth",
       "description": "MapLibre style over the overview COG (cog:// protocol): eight depth classes in blues; cells with no lake are transparent.",
-      "file:size": 1241,
-      "file:checksum": "122046394f611da746de2cada4bd26962425949b5db769d1617e8383ef17a895c7c4"
+      "file:size": 1567,
+      "file:checksum": "1220afa579527d18eff063b4e9c945312887a8d667b9c0d1efde7c14c381aa882ced"
+    },
+    "style-named-lakes": {
+      "href": "./styles/named-lakes.json",
+      "type": "application/vnd.mapbox.style+json",
+      "roles": [
+        "style"
+      ],
+      "title": "Named lakes and their maximum depth",
+      "description": "MapLibre style: the overview faded, with every named lake's pour point coloured by Dmax_use_m and labelled with its name and maximum depth (cog:// and pmtiles:// protocols).",
+      "file:size": 3764,
+      "file:checksum": "1220a2812481f0f2ba9c7d3c78f18b481daa5c90e11e08edfb60bf3ebd0c14ce8159"
     },
     "thumbnail": {
       "href": "./thumbnail.png",

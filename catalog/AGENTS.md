@@ -44,7 +44,7 @@ Lake names are not unique (several lakes are called "Long Lake"), so filter on `
 
 ## Join keys
 
-`Hylak_id` everywhere: the parameter table's `Hylak_id` (int64, unique, 1 to 1,427,688), the bathymetry `lake_id` pixel values (uint32), and HydroLAKES' `Hylak_id` (int32 in the [nthh copy](https://nthh.github.io/data-publications/hydrolakes/collection.json)). The parameter table's `tiles` list holds bathymetry item ids. The [lake parameters agent guide](lake-parameters/AGENTS.md) has the DuckDB join to HydroLAKES polygons.
+`Hylak_id` everywhere: the parameter table's `Hylak_id` (int64, unique, the same set as HydroLAKES), the bathymetry `lake_id` pixel values (uint32), and HydroLAKES' `Hylak_id` (int32 in the [nthh copy](https://nthh.github.io/data-publications/hydrolakes/collection.json)). The parameter table's `tiles` list holds bathymetry item ids. The [lake parameters agent guide](lake-parameters/AGENTS.md) has the DuckDB join to HydroLAKES polygons.
 
 ## CRS and what it costs you
 

@@ -35,13 +35,13 @@ The lake outlines, names, countries and pour points come from HydroLAKES (Messag
 
 ## What this mirror changes
 
-- The 1,427,688 per-lake GeoTIFFs of `Bathymetry_Rasters.zip` are mosaicked into tiles without resampling. The build re-reads every lake from the tiles and fails unless each pixel equals the upstream file. See the [bathymetry README](bathymetry/README.md).
+- The per-lake GeoTIFFs of `Bathymetry_Rasters.zip` (one per lake, so as many as the lake parameters table has rows) are mosaicked into tiles without resampling. The build re-reads every lake from the tiles and fails unless each pixel equals the upstream file. See the [bathymetry README](bathymetry/README.md).
 - The parameter CSV and the head-area-volume NetCDF are joined into one GeoParquet table. Two cosmetic repairs are listed in the [lake parameters README](lake-parameters/README.md).
 - Nothing else. Depth values, maximum depths and fits are the publisher's.
 
 ## How this mirror stays current
 
-GLOBathy is a finished dataset: each figshare article is at version 1, last modified on 2022-01-26. A weekly GitHub Actions job ([sync.yml](https://github.com/portolan-mirrors/globathy/blob/main/.github/workflows/sync.yml)) reads the figshare API (five small requests) and compares each article's version, modification date and file MD5s with the record this catalog was built from. When nothing changed, it does nothing. A change to the parameter or head-area-volume files is rebuilt and published by the job, and the outgoing table is kept as an archived version. A change to the raster archive (17 GB zipped, 18 GB unzipped, more than a hosted runner's disk) opens an issue for a rebuild on a larger machine with `tools/build_rasters.py`. The [repository README](https://github.com/portolan-mirrors/globathy#readme) has the details.
+GLOBathy is a finished dataset: the figshare version and modification date each collection was built from are its `globathy:figshare_version` and `globathy:source_updated`. A weekly GitHub Actions job ([sync.yml](https://github.com/portolan-mirrors/globathy/blob/main/.github/workflows/sync.yml)) reads the figshare API (five small requests) and compares each article's version, modification date and file MD5s with the record this catalog was built from. When nothing changed, it does nothing. A change to the parameter or head-area-volume files is rebuilt and published by the job, and the outgoing table is kept as an archived version. A change to the raster archive (17 GB zipped, 18 GB unzipped, more than a hosted runner's disk) opens an issue for a rebuild on a larger machine with `tools/build_rasters.py`. The [repository README](https://github.com/portolan-mirrors/globathy#readme) has the details.
 
 ## Known limitations
 

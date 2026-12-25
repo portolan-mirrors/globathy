@@ -286,8 +286,9 @@ def group_docs(path: list[str], n_tiles: int, items_url: str) -> tuple[str, str]
         "",
         nav_line(rel_json),
         "",
-        ("The one GLOBathy depth tile" if n_tiles == 1 else f"The {n_tiles} GLOBathy depth tiles")
-        + f" (5 x 5 degrees each) in the {size} x {size} "
+        ("The one GLOBathy depth tile (5 x 5 degrees)" if n_tiles == 1
+         else f"The {n_tiles} GLOBathy depth tiles (5 x 5 degrees each)")
+        + f" in the {size} x {size} "
         f"degree {kind} {name} ({span(name, size)}). This subcatalog only groups items. See "
         f"the [collection README]({up}README.md) for the data, the method and the license, "
         "and this folder's [agent guide](AGENTS.md) before you query.",
@@ -342,15 +343,71 @@ def group_catalog(path: list[str], n_tiles: int, members: list[dict], updated: s
 
 # ---------------------------------------------------------------- collections
 
+def described(text: str) -> dict:
+    """Style metadata: the description under both keys readers look for."""
+    return {"description": text, "portolan:description": text}
+
+
+BASEMAP = {"type": "raster", "tileSize": 256,
+           "attribution": "Esri, HERE, Garmin, (c) OpenStreetMap contributors",
+           "tiles": ["https://services.arcgisonline.com/ArcGIS/rest/services/"
+                     "Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"]}
+GLYPHS = "https://protomaps.github.io/basemaps-assets/fonts/{fontstack}/{range}.pbf"
+
+
+def named_lakes_style() -> dict:
+    """The overview, with each named lake's pour point labelled with its name and
+    the publisher's suggested maximum depth, sized and coloured by that depth."""
+    dmax = ["get", "Dmax_use_m"]
+    return {
+        "version": 8,
+        "name": "GLOBathy: named lakes and their maximum depth",
+        "metadata": described(
+            "The 30 arc-second overview in light blues, with every named lake's pour point "
+            "(from the lake parameters PMTiles) coloured by its suggested maximum depth "
+            "(Dmax_use_m) in the eight depth classes and labelled with its name and "
+            "maximum depth in metres. Unnamed lakes are not drawn. Needs "
+            "maplibre-cog-protocol for cog:// sources."),
+        "glyphs": GLYPHS,
+        "sources": {
+            "basemap": BASEMAP,
+            "globathy": {"type": "raster", "tileSize": 256,
+                         "url": f"cog://{PUBLIC}/bathymetry/overview.tif",
+                         "attribution": "GLOBathy (Khazaei et al. 2022), CC0 1.0"},
+            "lakes": {"type": "vector",
+                      "url": f"pmtiles://{PUBLIC}/lake-parameters/globathy-lake-parameters.pmtiles",
+                      "attribution": "GLOBathy (Khazaei et al. 2022), CC0 1.0; HydroLAKES"},
+        },
+        "layers": [
+            {"id": "basemap", "type": "raster", "source": "basemap"},
+            {"id": "globathy", "type": "raster", "source": "globathy",
+             "paint": {"raster-resampling": "nearest", "raster-opacity": 0.5}},
+            {"id": "named-lakes", "type": "circle", "source": "lakes", "source-layer": "lakes",
+             "filter": ["has", "Lake_name"],
+             "paint": {"circle-color": palette.step_expression("Dmax_use_m", palette.BLUES),
+                       "circle-radius": ["interpolate", ["linear"], dmax, 0, 2, 100, 4, 500, 7],
+                       "circle-stroke-color": "#253494", "circle-stroke-width": 0.5}},
+            {"id": "named-lake-labels", "type": "symbol", "source": "lakes",
+             "source-layer": "lakes", "filter": ["has", "Lake_name"],
+             "layout": {"text-field": ["concat", ["get", "Lake_name"], "\n",
+                                       ["to-string", ["round", dmax]], " m"],
+                        "text-font": ["Noto Sans Regular"], "text-size": 11,
+                        "text-offset": [0, 0.9], "text-anchor": "top"},
+             "paint": {"text-color": "#08306b", "text-halo-color": "#ffffff",
+                       "text-halo-width": 1.2}},
+        ],
+    }
+
+
 def raster_style() -> dict:
     return {
         "version": 8,
         "name": "GLOBathy: maximum lake depth (30 arc-second overview)",
-        "metadata": {"portolan:description": (
+        "metadata": described(
             "The deepest GLOBathy pixel in each 30 arc-second cell, in eight depth classes "
             "(" + ", ".join(palette.LABELS) + "), light to dark blue, from the overview COG's "
             "RGBA pixels. Cells with no lake are transparent. Needs maplibre-cog-protocol "
-            "for cog:// sources.")},
+            "for cog:// sources."),
         "sources": {
             "basemap": {"type": "raster", "tileSize": 256,
                         "attribution": "Esri, HERE, Garmin, (c) OpenStreetMap contributors",
@@ -413,6 +470,13 @@ def bathymetry_collection(tiles: list[Tile], st: dict, up: dict, macros: list[st
                   "description": "MapLibre style over the overview COG (cog:// protocol): eight "
                                  "depth classes in blues; cells with no lake are transparent.",
                   **local_file_fields(cdir / "styles" / "default.json")},
+        "style-named-lakes": {
+            "href": "./styles/named-lakes.json", "type": "application/vnd.mapbox.style+json",
+            "roles": ["style"], "title": "Named lakes and their maximum depth",
+            "description": "MapLibre style: the overview faded, with every named lake's pour "
+                           "point coloured by Dmax_use_m and labelled with its name and "
+                           "maximum depth (cog:// and pmtiles:// protocols).",
+            **local_file_fields(cdir / "styles" / "named-lakes.json")},
         "thumbnail": {"href": "./thumbnail.png", "type": "image/png", "roles": ["thumbnail"],
                       "title": "Thumbnail: lake depth in central Finland",
                       "description": "Full-resolution depth tiles over Esri World Light Gray, "
@@ -541,7 +605,7 @@ def point_style(name: str, field: str, colours: list[str], description: str) -> 
     return {
         "version": 8,
         "name": name,
-        "metadata": {"portolan:description": description},
+        "metadata": described(description),
         "sources": {
             "basemap": {"type": "raster", "tileSize": 256,
                         "attribution": "Esri, HERE, Garmin, (c) OpenStreetMap contributors",
@@ -774,6 +838,7 @@ def build() -> None:
         raise SystemExit(f"{len(rows)} items for {len(tiles)} tiles")
     rustac.write_sync(str(cdir / "items.parquet"), rows)
     dump(cdir / "styles" / "default.json", raster_style())
+    dump(cdir / "styles" / "named-lakes.json", named_lakes_style())
     coll = bathymetry_collection(tiles, st, up, macros)
     coll["assets"]["items"].update(local_file_fields(cdir / "items.parquet"))
     dump(cdir / "collection.json", coll)

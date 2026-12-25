@@ -375,8 +375,8 @@
       ],
       "title": "Maximum depth (Dmax_use_m)",
       "description": "Each lake's pour point coloured by the publisher's suggested maximum depth (Dmax_use_m) in eight classes, yellow (shallow) to dark blue (deep).",
-      "file:size": 1958,
-      "file:checksum": "1220406b260569910b765a51594131523bb7b0e9fb28b8103542c7551d8a35a838ac"
+      "file:size": 2124,
+      "file:checksum": "1220ca23cdf5fd252da3142a87877bd2e4ab694f54126db6635e1a194c6c97623ce9"
     },
     "style-mean-depth": {
       "href": "./styles/mean-depth.json",
@@ -386,8 +386,8 @@
       ],
       "title": "Mean depth (Dmean_m)",
       "description": "Each lake's pour point coloured by the mean depth of its raster (Dmean_m) in the same eight classes, light to dark purple.",
-      "file:size": 1928,
-      "file:checksum": "1220d9d41cf3eefd305e34fc0ac0a8a15aa6f6062a823eaaa9f7456148924b1b6dbd"
+      "file:size": 2073,
+      "file:checksum": "1220e6dbef7b5a9bda4d41cb807214049c300e04d2ae079bcfc799179a6e7fa239aa"
     },
     "thumbnail": {
       "href": "./thumbnail.png",

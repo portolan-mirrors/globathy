@@ -2,6 +2,7 @@
   "version": 8,
   "name": "GLOBathy: maximum lake depth (30 arc-second overview)",
   "metadata": {
+    "description": "The deepest GLOBathy pixel in each 30 arc-second cell, in eight depth classes (under 2 m, 2-5 m, 5-10 m, 10-20 m, 20-50 m, 50-100 m, 100-250 m, 250 m and deeper), light to dark blue, from the overview COG's RGBA pixels. Cells with no lake are transparent. Needs maplibre-cog-protocol for cog:// sources.",
     "portolan:description": "The deepest GLOBathy pixel in each 30 arc-second cell, in eight depth classes (under 2 m, 2-5 m, 5-10 m, 10-20 m, 20-50 m, 50-100 m, 100-250 m, 250 m and deeper), light to dark blue, from the overview COG's RGBA pixels. Cells with no lake are transparent. Needs maplibre-cog-protocol for cog:// sources."
   },
   "sources": {
