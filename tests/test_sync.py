@@ -149,9 +149,31 @@ with tempfile.TemporaryDirectory() as td:
             sync.rebuild_parameters = real_rebuild
     check("a publication newer than the state stops a plain run", outcome([]) == "stopped")
     check("with force, it resumes", outcome(["--force"]) == "rebuilt")
-    sync.live_state = lambda: {"updated": "2026-01-01T00:00:00Z", "size": 5, "tiles_state": "other"}
-    check("a published tile state this checkout lacks stops even with force",
-          outcome(["--force"]) == "stopped")
+    # A forced resume whose rebuild stages nothing still records a build.
+    sync.live_state = lambda: {"updated": "2026-06-01T00:00:00Z", "size": 5, "tiles_state": DIGEST}
+    sync.rebuild_parameters = lambda live, o, assets: False
+    sync.main(["--force"])
+    sync.rebuild_parameters = real_rebuild
+    after = json.loads((state / "assets.json").read_text())["built"]
+    check("a forced resume with nothing staged moves built past the publication",
+          after > "2026-06-01T00:00:00Z")
+    (state / "assets.json").write_text(json.dumps(
+        {"built": "2026-01-01T00:00:00Z", "parameters": {"size": 5, "sha256": "s"}}))
+    sync.live_state = lambda: {"updated": "2999-01-01T00:00:00Z", "size": 5, "tiles_state": DIGEST}
+    lic = copy.deepcopy(old)
+    lic["articles"]["parameters"]["license"] = "CC BY 4.0"
+    sync.upstream.probe = lambda: copy.deepcopy(lic)
+    check("a licence change stops a forced resume", outcome(["--force"]) == "stopped")
+    sync.upstream.probe = lambda: copy.deepcopy(old)
+    for upd, msg in (("2999-01-01T00:00:00Z", "commit its state"),
+                     ("2026-01-01T00:00:00Z", "rerun publish.yml")):
+        sync.live_state = lambda u=upd: {"updated": u, "size": 5, "tiles_state": "other"}
+        try:
+            sync.main(["--force"])
+            said = ""
+        except SystemExit as e:
+            said = str(e)
+        check(f"a differing tile state, live updated {upd[:4]}: '{msg}'", msg in said)
 
     # The live table differs, figshare does not: resume, not a clean week.
     sync.live_state = lambda: {"updated": "2026-01-01T00:00:00Z", "size": 6, "tiles_state": DIGEST}

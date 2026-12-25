@@ -111,8 +111,11 @@ Every sync run first compares the publication with the state:
   dispatch the sync with `force`, which rebuilds from main and resumes from
   the archive the earlier run uploaded.
 - A published `globathy:tiles_state` that differs from this checkout's
-  `tools/state/tiles.json` stops every run, force or not: a raster rebuild
-  was published by hand and its state not committed. Commit it.
+  `tools/state/tiles.json` stops every run, force or not. If the
+  publication is newer, a raster rebuild was published by hand and its state
+  not committed: commit it. If it is older, the committed raster state was
+  not published: rerun `publish.yml`.
+- A licence that is no longer CC0 stops every run before anything else.
 
 GitHub disables a scheduled workflow after 60 days without repository
 activity, and this sync commits only when figshare changes. Re-enable it from

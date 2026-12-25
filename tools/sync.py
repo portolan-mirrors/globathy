@@ -296,7 +296,8 @@ def main(argv=None) -> int:
         for line in newer:
             print(line)
         if newer:
-            print("commit the newer state first: rerun the sync's commit job, or the sync")
+            print("commit the newer state first: rerun the sync's commit job, or dispatch "
+                  "the sync with force")
         return 1 if newer else 0
     old = json.loads((STATE / "upstream.json").read_text())
     assets = json.loads((STATE / "assets.json").read_text())
@@ -309,21 +310,28 @@ def main(argv=None) -> int:
     # did not change, and must not end as a clean no-change week.
     pub = live_state()
     tiles_digest = sha256(STATE / "tiles.json")
+    if "license" in plan["manual"]:
+        # Before any resume: new terms need a person, force or not.
+        raise SystemExit(f"figshare licences are no longer CC0 ({plan['changed']}); nothing "
+                         "rebuilt or published; review the terms")
     if pub and pub["tiles_state"] not in (None, tiles_digest):
         # Only a raster rebuild by hand changes the tiles; the sync cannot
         # reproduce it, so it must never publish over it.
-        raise SystemExit("the published tile state differs from tools/state/tiles.json: a "
-                         "raster rebuild was published and not committed; commit its state")
+        if pub["updated"] > assets["built"]:
+            raise SystemExit("the published tile state differs from tools/state/tiles.json "
+                             "and is newer: a raster rebuild was published and not "
+                             "committed; commit its state")
+        raise SystemExit("tools/state/tiles.json is not published yet: rerun publish.yml "
+                         "(or tools/publish.py) for the committed raster state")
+    resuming = False
     if pub and pub["updated"] > assets["built"]:
         if not a.force:
             raise SystemExit(f"the publication (updated {pub['updated']}) is newer than "
                              f"tools/state (built {assets['built']}): a sync published and "
                              "did not commit; run this workflow with force to resume")
         print("the publication is newer than tools/state: resuming with force")
-        plan["rebuild"] = True
+        plan["rebuild"] = resuming = True
     if pub and pub["size"] != assets["parameters"]["size"] and not plan["rebuild"]:
-        if "license" in plan["manual"]:
-            raise SystemExit("the live table differs from the state and the licence changed")
         print("the live table differs from tools/state: resuming an interrupted sync")
         plan["rebuild"] = True
     if a.probe_only:
@@ -334,7 +342,9 @@ def main(argv=None) -> int:
         rebuilt = rebuild_parameters(live, old, assets)
         if rebuilt:
             summary["rebuilt"].append("lake-parameters")
-    record = plan["record"] or rebuilt
+    # A resume always records a new build, so its ``updated`` passes the
+    # publication's and the state is committed.
+    record = plan["record"] or rebuilt or resuming
     if record:
         (STATE / "upstream.json").write_text(json.dumps(plan["store"], indent=1) + "\n")
         if not rebuilt:
