@@ -1,74 +1,106 @@
-<!-- ops-sync:begin — synced from portolan-sdi/portolan-ops. Edit there, not here. -->
-# Portolan agent norms
+# Maintainer guide: GLOBathy mirror
 
-All agents MUST read this document before starting work, with no exceptions, ever. (Claude Code does not read `AGENTS.md` but imports this file via a one-line `CLAUDE.md`.) Most of this content is synced downstream from `portolan-ops`. Put repo-specific instructions in `AGENTS.md`, never in `CLAUDE.md`, which the sync overwrites.
+Read this before you change anything here. The published guides for readers
+are `catalog/AGENTS.md` and the collection guides; this file is about the
+repository.
 
-## Ground rules
+## What is where
 
-Before you start work, read [norms/repos.md](https://github.com/portolan-sdi/portolan-ops/blob/main/norms/repos.md). Also read each norm the task touches: [norms/ci.md](https://github.com/portolan-sdi/portolan-ops/blob/main/norms/ci.md) for a workflow or CI change, [norms/prose.md](https://github.com/portolan-sdi/portolan-ops/blob/main/norms/prose.md) for prose you publish, and [norms/docs.md](https://github.com/portolan-sdi/portolan-ops/blob/main/norms/docs.md) for docs. The [policies](https://github.com/portolan-sdi/portolan-ops/blob/main/policies/) cover contribution, conduct, AI use, and security. Read the policy a task touches. Report a vulnerability as [SECURITY.md](https://github.com/portolan-sdi/portolan-ops/blob/main/policies/SECURITY.md) says.
+- `catalog/` is the published tree and nothing outside it is published by
+  `tools/publish.py`. The six README and AGENTS.md files at the root and
+  collection level are written by hand. Every other file under `catalog/` is
+  written by `tools/build_catalog.py` or `tools/make_visuals.py`; edit those
+  tools, not their output.
+- The data (tiles, overview, GeoParquet, PMTiles) never enters git. It is
+  staged in `data_dir` (`../globathy-work/stage`, in the bucket's layout) and
+  uploaded by `tools/upload_data.py`.
+- `tools/state/` is the build state: `upstream.json` (the figshare record),
+  `tiles.json` (one line per tile: counts, depth statistics, sizes, sha256)
+  and `assets.json` (tables, PMTiles, overview, archived versions, and
+  `built`, which becomes `updated`). CI builds the STAC from it alone and
+  fails when the result differs from the tracked files.
+- Every claim in a `catalog/**/README.md` or `AGENTS.md` is quoted from the
+  publisher (figshare records, the README in the parameters zip, the NetCDF
+  attributes, the Scientific Data paper) or measured from the data with a
+  query next to it. Do not add a number without its source.
 
-The [portolan-spec](https://github.com/portolan-sdi/portolan-spec) repo is the absolute ground truth for the Portolan spec. All other tools are downstream of it.
+## Rebuild the rasters
 
-Before documenting any command, flag, or API, verify that it exists.
+Needs about 40 GB of disk for the zip and its contents, 25 GB for the tiles,
+and a machine with 6 or more cores. On a 64-core VM the tiles take about two
+hours.
 
-Use conventional commits always.
+```bash
+W=../globathy-work
+curl -sSL -o $W/src/Bathymetry_Rasters.zip https://ndownloader.figshare.com/files/28919850
+md5sum $W/src/Bathymetry_Rasters.zip     # must equal tools/state/upstream.json
+unzip -q $W/src/Bathymetry_Rasters.zip -d /scratch/globathy/extract
+python tools/build_rasters.py scan --src /scratch/globathy/extract/Bathymetry_Rasters --work $W/work
+systemd-run --user --scope -p MemoryMax=40G \
+  python tools/build_rasters.py tiles --work $W/work --out $W/stage --workers 6
+python tools/build_rasters.py verify --work $W/work --out $W/stage --workers 12
+python tools/build_rasters.py overview --work $W/work --out $W/stage
+```
 
-All tickets and PRs MUST follow the [templates](https://github.com/portolan-sdi/portolan-ops/blob/main/templates/).
+`tiles` keeps per-tile manifests in `work/tiles/` and skips finished tiles,
+so it resumes after a stop. A worker holds two 18,000 x 18,000 arrays (about
+2.6 GB) plus reads; more than 6 workers under a 40 GB cap thrashed the
+memory cgroup in the first build. `verify` re-reads every lake from the
+written tiles and stops unless every pixel equals upstream.
 
-GitHub applies issue forms only in the web UI. With `gh issue create`, write each form field as a `### <field label>` heading, in the form's order. Include each field the selected form requires. When the form has a Priority field, give one of `P0` to `P3` from the [priority rubric](https://github.com/portolan-sdi/portolan-ops/blob/main/norms/repos.md#priority). Pass the form's type label with `--label`, and pass the body with `--body-file`.
+Then the parameter table, visuals, state and STAC:
 
-## Org-wide facts
+```bash
+python tools/build_parameters.py \
+  --csv "$W/params/GLOBathy_basic_parameters/GLOBathy_basic_parameters(ALL_LAKES).csv" \
+  --nc $W/src/GLOBathy_hAV_relationships.nc --scan $W/work/scan.parquet \
+  --out $W/stage/lake-parameters/globathy-lake-parameters.parquet
+python tools/build_pmtiles.py $W/stage/lake-parameters/globathy-lake-parameters.parquet \
+  $W/stage/lake-parameters/globathy-lake-parameters.pmtiles
+python tools/make_visuals.py --stage $W/stage
+python tools/stage_state.py --work $W/work --stage $W/stage
+python tools/upstream.py --write
+python tools/build_catalog.py
+python tests/run_all.py
+```
 
-The canonical homepage is <https://www.portolan-sdi.org/>.
+## Publish
 
-Community discussion happens in the [Portolan Google Group](https://groups.google.com/g/portolan) and the [Portolan channel](https://cloudnativegeo.slack.com/archives/C0A1JBH9529) in Cloud-Native Geo Slack. Planning happens in [org-level GitHub projects](https://github.com/orgs/portolan-sdi/projects/1).
+From this VM, with the source-coop CLI login:
 
-Files between `ops-sync` markers are synced from [portolan-ops](https://github.com/portolan-sdi/portolan-ops). They are overwritten on every sync run. To change one, edit it in portolan-ops.
+```bash
+eval "$(~/.cargo/bin/source-coop creds --format env)"
+env -u AWS_PROFILE python tools/upload_data.py --via-proxy --confirm   # data first
+env -u AWS_PROFILE python tools/publish.py --via-proxy --confirm       # then metadata
+python tests/test_doc_queries.py
+```
 
-One canonical home per fact. If a value like a color, URL, or policy line exists in portolan-ops, link to it rather than copying it.
-<!-- ops-sync:end -->
+From CI, `publish.yml` publishes the metadata on every push to `main`
+through the org's OIDC role (`source-coop-portolan-mirrors`). Both scripts
+compare against the bucket listing and upload only what changed; they never
+delete. Data files are uploaded by the sync or by hand, never by
+`publish.yml`.
 
-## This Repository
+## Sync
 
-A template for a git-backed Portolan catalog. Repositories created from it
-inherit everything here, so a mistake in this file propagates.
+`sync.yml` runs `tools/sync.py` weekly; its docstring describes each case.
+A failed run opens "Scheduled sync failed". A new raster release opens "New
+GLOBathy raster release needs a rebuild": follow "Rebuild the rasters" above
+and commit `tools/state/`. If a sync published and its commit job failed,
+`publish.yml` stops on the drift; rerun the commit job from the run page.
 
-### The publish boundary
+GitHub disables a scheduled workflow after 60 days without repository
+activity, and this sync commits only when figshare changes. Re-enable it from
+the Actions tab if it lapses.
 
-`catalog/` is the published catalog. Everything in it is published, and
-nothing outside it ever is. Do not move a file into `catalog/` to make it
-publish, and do not add a path outside `publish_dir` to `tools/publish.py`.
-The boundary is the only thing standing between a scratch file and a public
-bucket, and it holds because it is structural rather than a list of
-exclusions.
+## Gates
 
-### Data never enters git
+`python3 tests/run_all.py` runs the link check (data hrefs are looked up in
+`data_dir` when they are not in the tree; `CI_LIGHT=1` skips them), the
+publish and upload tests, `test_items_parquet.py` (every collection with
+items has its stac-geoparquet mirror; single-file collections are exempt),
+stac-node-validator and rashid. `tests/test_doc_queries.py` runs every SQL
+and Python fence of the published docs against the publication.
+`docs/conformance.md` lists accepted rashid findings; it is empty.
 
-Never commit a GeoParquet, COG, PMTiles, Zarr, or COPC file. If a gate needs
-bytes to check, generate them in CI. Git keeps every version of a binary
-forever and deleting it later reclaims nothing.
-
-### The conformance allow-list
-
-`ACCEPTED` in `tests/test_conformance.py` ships empty. Never add an entry
-without a matching row in `docs/conformance.md` giving the rule, where it
-fires, why it is accepted, and the issue tracking its removal.
-
-### Published agent guides
-
-Every claim in a `catalog/**/AGENTS.md` is either quoted from a source or
-measured from the data. An invented join key or column name produces a
-confident wrong answer that nothing downstream catches.
-
-### The links back to this repository
-
-`catalog/catalog.json` ships a `vcs` link and an `issues` link. Both hrefs are
-setup placeholders, so `tests/test_setup.py` catches a half-edited repository.
-The Portolan spec recommends these two links for a git-backed catalog. See
-[git-backed catalogs](https://github.com/portolan-sdi/portolan-spec/blob/main/specs/best-practices/git-backed-catalogs.md),
-which merged in August 2026.
-
-Keep both hrefs absolute. The repository sits outside the published catalog,
-so a relative href resolves against the public base URL. Each placeholder
-holds a `://`, because `tests/test_links.py` treats an href without one as a
-path and looks for it on disk.
+Use conventional commits. Every commit is reviewed with roborev.

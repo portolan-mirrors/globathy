@@ -65,8 +65,9 @@ CONTENT_TYPES = {
     ".jpeg": "image/jpeg",
     ".webp": "image/webp",
     ".svg": "image/svg+xml",
-    ".tif": "image/tiff; application=geotiff",
-    ".tiff": "image/tiff; application=geotiff",
+    # Every GeoTIFF this catalog publishes is a COG.
+    ".tif": "image/tiff; application=geotiff; profile=cloud-optimized",
+    ".tiff": "image/tiff; application=geotiff; profile=cloud-optimized",
     ".laz": "application/vnd.laszip",
     ".xml": "application/xml",
     ".yaml": "application/yaml",
@@ -105,7 +106,9 @@ def load_config(path: Path = CONFIG) -> dict[str, str]:
     nesting to it.
 
     ``write_prefix``, ``public_base`` and ``publish_dir`` are required.
-    ``region`` and ``profile`` are optional scalars and may be absent or empty.
+    ``region``, ``profile`` and ``endpoint_url`` are optional scalars and may
+    be absent or empty. ``endpoint_url`` targets an S3-compatible host such
+    as Source Cooperative, which does not serve from AWS S3.
     """
     config: dict[str, str] = {}
     for line in path.read_text().splitlines():
@@ -214,10 +217,109 @@ def aws_session(config: dict[str, str]):
     """
     import boto3
 
+    # In CI there is no named profile: credentials arrive as environment
+    # variables. Honour the configured profile only when it exists locally.
+    import os
+    profile = config.get("profile") or None
+    if os.environ.get("AWS_ACCESS_KEY_ID"):
+        profile = None
     return boto3.Session(
-        profile_name=config.get("profile") or None,
+        profile_name=profile,
         region_name=config.get("region") or None,
     )
+
+
+# Source Cooperative sits behind a CDN that answers 524 when its origin takes
+# too long on an UploadPart. botocore's standard retry mode covers 500, 502,
+# 503 and 504 but not 524, so a part that times out fails the whole file. Both
+# 2022 and 2023 died this way after their data had already been rebuilt.
+RETRY_STATUS = {500, 502, 503, 504, 520, 522, 524}
+# A dropped connection carries no HTTP status at all, so a status-only rule
+# never retries it. A 1.3 GB archive is twenty-odd parts, and losing any one of
+# them failed the whole file: "Could not connect to the endpoint URL ...
+# partNumber=7". Matched by class name to avoid importing botocore here, which
+# the dry-run and test paths deliberately run without.
+RETRY_EXCEPTIONS = {
+    "EndpointConnectionError", "ConnectionClosedError", "ConnectTimeoutError",
+    "ReadTimeoutError", "ConnectionError", "IncompleteReadError",
+    "ResponseStreamingError", "RemoteDisconnected", "ProtocolError",
+}
+UPLOAD_ATTEMPTS = 6
+
+
+def client_config():
+    """botocore retry and timeout settings, or None when botocore is absent.
+
+    Returning None rather than raising keeps the dry-run and test paths, which
+    never touch AWS, working without boto3 installed.
+    """
+    try:
+        from botocore.config import Config
+    except ImportError:
+        return None
+    return Config(retries={"max_attempts": 10, "mode": "standard"},
+                  read_timeout=180, connect_timeout=30)
+
+
+def transfer_config():
+    """Multipart settings, or None when boto3 is absent.
+
+    Larger parts mean fewer requests and so fewer chances to hit a timeout: a
+    460 MB file is 58 parts at the 8 MB default and 8 parts at 64 MB.
+    """
+    try:
+        from boto3.s3.transfer import TransferConfig
+    except ImportError:
+        return None
+    return TransferConfig(multipart_threshold=64 * 1024 * 1024,
+                          multipart_chunksize=64 * 1024 * 1024,
+                          max_concurrency=4, use_threads=True)
+
+
+def s3_client(session, config: dict[str, str]):
+    """An S3 client honoring ``endpoint_url`` when the config sets one.
+
+    Source Cooperative serves S3 at its own host, so a client built without
+    the endpoint silently talks to AWS instead.
+    """
+    kwargs = {}
+    endpoint = config.get("endpoint_url") or None
+    if endpoint:
+        kwargs["endpoint_url"] = endpoint
+    cfg = client_config()
+    if cfg is not None:
+        kwargs["config"] = cfg
+    return session.client("s3", **kwargs)
+
+
+def exception_chain(exc):
+    """exc and the exceptions it wraps.
+
+    boto3's upload_file wraps a ClientError in S3UploadFailedError, which has
+    no response of its own, so the status sits on the chained cause.
+    """
+    seen = set()
+    while exc is not None and id(exc) not in seen:
+        seen.add(id(exc))
+        yield exc
+        exc = exc.__cause__ or exc.__context__
+
+
+def status_of(exc) -> int | None:
+    for e in exception_chain(exc):
+        meta = getattr(e, "response", None) or {}
+        status = (meta.get("ResponseMetadata") or {}).get("HTTPStatusCode")
+        if status is not None:
+            return status
+    return None
+
+
+def is_transient(exc) -> bool:
+    """Worth another attempt: a gateway status, or a lost connection."""
+    if status_of(exc) in RETRY_STATUS:
+        return True
+    return any(t.__name__ in RETRY_EXCEPTIONS
+               for e in exception_chain(exc) for t in type(e).__mro__)
 
 
 def remote_index(
@@ -225,7 +327,7 @@ def remote_index(
 ) -> dict[str, tuple[int, str]]:
     """Size and ETag for every object under the prefix, or {} when unreadable."""
     try:
-        client = aws_session(config).client("s3")
+        client = s3_client(aws_session(config), config)
         index = {}
         paginator = client.get_paginator("list_objects_v2")
         for page in paginator.paginate(Bucket=bucket, Prefix=prefix):
@@ -241,7 +343,7 @@ def remote_index(
         return {}
 
 
-def upload_all(session, bucket: str, uploads: list[Upload]) -> list[str]:
+def upload_all(session, bucket: str, uploads: list[Upload], config: dict[str, str] | None = None) -> list[str]:
     """Upload every object on a bounded pool. Returns the keys that failed.
 
     Every upload is attempted. One failure does not cancel the rest, so the
@@ -259,16 +361,33 @@ def upload_all(session, bucket: str, uploads: list[Upload]) -> list[str]:
         if existing is not None:
             return existing
         with new_client:
-            thread_state.client = session.client("s3")
+            thread_state.client = s3_client(session, config or {})
         return thread_state.client
 
+    xfer = transfer_config()
+
     def put(upload: Upload) -> None:
-        client().upload_file(
-            str(upload.local),
-            bucket,
-            upload.key,
-            ExtraArgs={"ContentType": upload.content_type},
-        )
+        # Retry the whole file on a gateway-class failure. Uploading a part
+        # twice is safe: multipart parts are addressed by number, so a repeat
+        # replaces rather than appends.
+        import time
+
+        extra = {"ExtraArgs": {"ContentType": upload.content_type}}
+        if xfer is not None:
+            extra["Config"] = xfer
+        for attempt in range(1, UPLOAD_ATTEMPTS + 1):
+            try:
+                client().upload_file(
+                    str(upload.local), bucket, upload.key, **extra)
+                return
+            except Exception as exc:  # noqa: BLE001 - retry decision below
+                if not is_transient(exc) or attempt == UPLOAD_ATTEMPTS:
+                    raise
+                wait = min(60, 2 ** attempt)
+                why = status_of(exc) or type(exc).__name__
+                print(f"  retry {upload.key} after {why} "
+                      f"({attempt}/{UPLOAD_ATTEMPTS - 1}, {wait}s)")
+                time.sleep(wait)
 
     failures: list[str] = []
     done = 0
@@ -289,6 +408,40 @@ def upload_all(session, bucket: str, uploads: list[Upload]) -> list[str]:
     return failures
 
 
+PROXY_ENDPOINT = "https://data.source.coop"
+
+
+def via_proxy(config: dict[str, str]) -> dict[str, str]:
+    """The same target, addressed through the data.source.coop S3 gateway.
+
+    The gateway names the account as the bucket, so
+    s3://<bucket>/<account>/<product> becomes s3://<account>/<product>.
+    """
+    _, prefix = split_s3_uri(config["write_prefix"])
+    account, _, product = prefix.partition("/")
+    if not product:
+        sys.exit(f"cannot address {config['write_prefix']} through the gateway")
+    return dict(config, write_prefix=f"s3://{account}/{product}",
+                endpoint_url=PROXY_ENDPOINT, profile="")
+
+
+def tree_problems(catalog: Path) -> list[str]:
+    """Why the catalog tree is not ready to publish, if it is not."""
+    import json
+
+    state = ROOT / "tools" / "state" / "tiles.json"
+    if not state.exists():
+        return [f"{state.relative_to(ROOT)} is missing"]
+    expected = len(json.loads(state.read_text())["tiles"])
+    items = list((catalog / "bathymetry").glob("*/*/*/*.json"))
+    out = []
+    if len(items) != expected:
+        out.append(f"{len(items)} item JSON files for {expected} tiles: run tools/build_catalog.py")
+    if not (catalog / "bathymetry" / "items.parquet").exists():
+        out.append("bathymetry/items.parquet is missing: run tools/build_catalog.py")
+    return out
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Sync the published directory to object storage, 1:1.",
@@ -302,16 +455,33 @@ def main() -> int:
         action="store_true",
         help="re-upload everything; skip the remote listing",
     )
+    parser.add_argument(
+        "--via-proxy",
+        action="store_true",
+        help="write through the data.source.coop gateway with source-coop CLI "
+        "credentials instead of the bucket's IAM role (local publishing)",
+    )
     args = parser.parse_args()
 
     config = load_config()
+    if args.via_proxy:
+        config = via_proxy(config)
 
     stale = unedited_sentinels(config)
     if stale:
         print("catalog.publish.yaml still carries template values:")
         for value in stale:
             print(f"  {value}")
-        print("\nEdit write_prefix and public_base, then see SETUP.md.")
+        print("\nEdit write_prefix and public_base in catalog.publish.yaml.")
+        return 1
+
+    # The generated part of the tree (items, subcatalogs, items.parquet) is
+    # git-ignored: a fresh checkout has none of it until build_catalog.py runs.
+    found = tree_problems(ROOT / config["publish_dir"])
+    if found:
+        print("refusing to publish:", file=sys.stderr)
+        for problem in found:
+            print(f"  {problem}", file=sys.stderr)
         return 1
 
     bucket, prefix = split_s3_uri(config["write_prefix"])
@@ -351,7 +521,7 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001 - stop before any upload
         sys.exit(f"cannot build an AWS session: {exc}")
 
-    failed = upload_all(session, bucket, changed)
+    failed = upload_all(session, bucket, changed, config)
     if failed:
         print(f"\n{len(failed)} of {len(changed)} file(s) failed:",
               file=sys.stderr)

@@ -1,0 +1,9 @@
+boto3>=1.40
+duckdb>=2.0
+netCDF4>=1.7
+numpy>=2
+pillow>=11
+pyarrow>=20
+pyyaml>=6
+rasterio>=1.4
+rustac==0.9.19  # items.parquet bytes, so the CI drift check is exact

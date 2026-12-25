@@ -50,6 +50,7 @@ from publish import (  # noqa: E402
     split_s3_uri,
     unedited_sentinels,
     upload_all,
+    via_proxy,
 )
 
 # The suffixes that may reach the bucket. This is an allow-list, and it names
@@ -135,9 +136,17 @@ def main() -> int:
         action="store_true",
         help="re-upload everything; skip the remote listing",
     )
+    parser.add_argument(
+        "--via-proxy",
+        action="store_true",
+        help="write through the data.source.coop gateway with source-coop CLI "
+        "credentials instead of the bucket's IAM role (local publishing)",
+    )
     args = parser.parse_args()
 
     config = load_config()
+    if args.via_proxy:
+        config = via_proxy(config)
     base = data_root(config)
 
     stale = unedited_sentinels(config)
@@ -185,7 +194,7 @@ def main() -> int:
     except Exception as exc:  # noqa: BLE001 - stop before any upload
         sys.exit(f"cannot build an AWS session: {exc}")
 
-    failed = upload_all(session, bucket, changed)
+    failed = upload_all(session, bucket, changed, config)
     if failed:
         print(f"\n{len(failed)} of {len(changed)} file(s) failed:",
               file=sys.stderr)

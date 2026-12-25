@@ -8,7 +8,8 @@ milliseconds on a clean checkout.
 CI clones the metadata and not the bytes, because .gitignore keeps data out of
 git. Set CI_LIGHT=1 there. It exempts asset hrefs with a data suffix, and
 nothing else. Every structural link still resolves. Leave CI_LIGHT unset
-locally, where the bytes are on disk, and the gate checks every href.
+locally, where the bytes are on disk, and the gate checks every href: in the
+tree, or for a data file at the same path under ``data_dir``.
 
 Run: python3 tests/test_links.py
 """
@@ -29,6 +30,9 @@ errors: list[str] = []
 skipped = 0
 
 CI_LIGHT = os.environ.get("CI_LIGHT") == "1"
+# The data files are staged in data_dir, in the bucket's layout, not under
+# publish_dir. A data href that is not in the tree must be there instead.
+DATA_DIR = (ROOT / config["data_dir"]).resolve() if config.get("data_dir") else None
 # The exemption reads the suffix and nothing else. A directory rule or a path
 # prefix rule widens on its own as the catalog grows. This tuple does not.
 DATA_SUFFIXES = (
@@ -66,6 +70,19 @@ def stac_documents() -> list[Path]:
     return out
 
 
+def resolves(doc_path: Path, href: str) -> bool:
+    """True when href names a file in the tree, or a data file staged at the
+    same path under data_dir."""
+    target = (doc_path.parent / href).resolve()
+    if target.exists():
+        return True
+    if DATA_DIR is None or not href.lower().endswith(DATA_SUFFIXES):
+        return False
+    if not target.is_relative_to(BASE.resolve()):
+        return False
+    return (DATA_DIR / target.relative_to(BASE.resolve())).exists()
+
+
 documents = stac_documents()
 checked = 0
 
@@ -77,8 +94,11 @@ for path in documents:
         href = link.get("href", "")
         if not href or is_remote(href):
             continue
+        if is_unpublished_data(href):
+            skipped += 1
+            continue
         checked += 1
-        if not (path.parent / href).resolve().exists():
+        if not resolves(path, href):
             errors.append(
                 f"{rel_path}: rel:{link.get('rel')} -> {href} does not exist"
             )
@@ -91,7 +111,7 @@ for path in documents:
             skipped += 1
             continue
         checked += 1
-        if not (path.parent / href).resolve().exists():
+        if not resolves(path, href):
             errors.append(f"{rel_path}: asset {key} -> {href} does not exist")
 
 if skipped:

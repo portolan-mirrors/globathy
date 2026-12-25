@@ -1,0 +1,250 @@
+name: sync
+
+# Keep the mirror current with GLOBathy on figshare.
+#
+# GLOBathy is a finished dataset: every figshare article is at version 1,
+# last modified 2022-01-26. A weekly run still catches a new release within a
+# week. The change signal is the figshare API (tools/upstream.py: five small
+# JSON requests): each article's version, modification date, licence and
+# file MD5s, compared with tools/state/upstream.json. A week with no change
+# downloads, builds and publishes nothing.
+#
+# A new parameter CSV or head-area-volume NetCDF (about 0.6 GB together) is
+# rebuilt here: the outgoing table is archived under versions/, the new
+# GeoParquet and PMTiles are uploaded, then the metadata. A second job, with
+# no cloud credentials, commits the state and the tracked files the rebuild
+# rewrote. A new raster archive (17 GB zipped, 18 GB unzipped) does not fit
+# on a hosted runner: the run opens an issue for a rebuild by hand (see
+# AGENTS.md). Every run then runs the documented queries against the
+# publication, and opens or closes the failure issue.
+
+on:
+  schedule:
+    - cron: "17 6 * * 2"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Rebuild the lake parameter table even if figshare did not change"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Detect and rebuild, but publish and commit nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One writer at a time, shared with publish.yml.
+concurrency:
+  group: catalog-write
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      changed: ${{ steps.detect.outputs.changed }}
+      manual: ${{ steps.detect.outputs.manual }}
+      roles: ${{ steps.detect.outputs.roles }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "26"
+          package-manager-cache: false
+
+      - name: Install tooling
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet -r requirements.txt 'rashid>=0.5.2,<0.6.0'
+          npm install --global stac-node-validator@2.0.0
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tippecanoe
+          tippecanoe --version
+
+      - name: Detect changes and rebuild
+        id: detect
+        run: python tools/sync.py ${{ inputs.force && '--force' || '' }}
+
+      - name: Gate the rebuilt tree
+        if: steps.detect.outputs.changed == 'true'
+        env:
+          CI_LIGHT: "1"
+        run: python tests/run_all.py
+
+      - name: Assume the Source Cooperative write role
+        if: steps.detect.outputs.changed == 'true' && !inputs.dry_run
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4
+        with:
+          role-to-assume: arn:aws:iam::939788573396:role/source-coop-portolan-mirrors
+          role-session-name: ${{ github.event.repository.name }}-${{ github.run_id }}
+          aws-region: us-west-2
+
+      # Saved before anything is published, so a failure after the publish
+      # still leaves the commit job (rerun from the run page) its files.
+      - name: Keep the rebuilt tracked files
+        if: steps.detect.outputs.changed == 'true' && !inputs.dry_run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tracked-metadata
+          path: |
+            tools/state/
+            catalog/catalog.json
+            catalog/*/collection.json
+            catalog/*/styles/
+            work/sync/summary.json
+          if-no-files-found: error
+
+      # Data first (the archived version before the new table), metadata
+      # last. The staged tree holds only what this run rebuilt.
+      - name: Upload the rebuilt data
+        if: steps.detect.outputs.changed == 'true' && !inputs.dry_run
+        run: |
+          set -euo pipefail
+          if [ -d ../globathy-work/stage ]; then
+            python tools/upload_data.py --confirm
+          else
+            echo "no data rebuilt"
+          fi
+
+      - name: Publish the catalog
+        if: steps.detect.outputs.changed == 'true' && !inputs.dry_run
+        run: python tools/publish.py --confirm
+
+  # Commits the state and the tracked files the rebuild rewrote, on top of the
+  # current main. No cloud credentials here. If it fails after a publish,
+  # publish.yml stops on the drift until a rerun of this job commits them.
+  commit:
+    needs: sync
+    if: needs.sync.outputs.changed == 'true' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tracked-metadata
+          path: ${{ runner.temp }}/tracked
+
+      # The artifact was built at the sync's revision. If main changed the
+      # tools, the state or the catalog since, copying it over would revert
+      # that change: stop, and let a sync with force rebuild from main.
+      - name: Commit
+        env:
+          SYNC_SHA: ${{ github.sha }}
+          ROLES: ${{ needs.sync.outputs.roles }}
+        run: |
+          set -euo pipefail
+          guard() {
+            changed=$(git diff --name-only "$SYNC_SHA" "$1" -- catalog tools requirements.txt)
+            if [ -n "$changed" ]; then
+              echo "main changed these since the sync's revision $SYNC_SHA:"
+              echo "$changed"
+              echo "run this workflow with force to rebuild from the current main"
+              exit 1
+            fi
+          }
+          guard HEAD
+          cp -r "$RUNNER_TEMP/tracked/tools/." tools/
+          cp -r "$RUNNER_TEMP/tracked/catalog/." catalog/
+          git add tools/state catalog/catalog.json catalog/*/collection.json catalog/*/styles
+          if git diff --cached --quiet; then
+            echo "tracked metadata unchanged"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(sync): rebuild from the figshare record" -m "changed: $ROLES"
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then exit 0; fi
+            git fetch origin main
+            guard origin/main
+            git rebase origin/main
+          done
+          exit 1
+
+  # Every non-dry run, changed or not: the documented queries must run
+  # against the publication. This is the scheduled check of the docs.
+  verify:
+    needs: [sync, commit]
+    if: always() && !inputs.dry_run && (needs.sync.result == 'success' || needs.sync.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - name: Install tooling
+        run: python -m pip install --quiet -r requirements.txt
+
+      - name: Run the documented queries against the publication
+        run: python tests/test_doc_queries.py
+
+  # One open issue per failure streak, closed by the next clean run; one
+  # issue while a raster release waits for a rebuild by hand; a notice when
+  # a run published a change. Dry runs report nothing.
+  report:
+    needs: [sync, commit, verify]
+    if: always() && !inputs.dry_run
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open, update or close the sync issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || needs.verify.result != 'success' }}
+          PUBLISHED: ${{ needs.sync.result == 'success' && needs.sync.outputs.changed == 'true' }}
+          MANUAL: ${{ needs.sync.outputs.manual == 'true' }}
+          ROLES: ${{ needs.sync.outputs.roles }}
+        run: |
+          set -euo pipefail
+          find_issue() {
+            gh issue list --state open --search "in:title \"$1\"" --json number,title \
+              --jq "map(select(.title == \"$1\")) | .[0].number // empty"
+          }
+          upsert() {
+            number=$(find_issue "$1")
+            if [ -n "$number" ]; then
+              gh issue comment "$number" --body "$2"
+            else
+              gh issue create --title "$1" --body "$2"
+            fi
+          }
+          failure="Scheduled sync failed"
+          if [ "$FAILED" = "true" ]; then
+            upsert "$failure" "The scheduled sync failed: $RUN_URL. See AGENTS.md (Sync) for what to check."
+          else
+            number=$(find_issue "$failure")
+            if [ -n "$number" ]; then
+              gh issue close "$number" --comment "The sync and its checks passed again: $RUN_URL"
+            fi
+          fi
+          if [ "$MANUAL" = "true" ]; then
+            upsert "New GLOBathy raster release needs a rebuild" "figshare changed the raster archive (changed: $ROLES): $RUN_URL. A hosted runner cannot hold it; rebuild by hand as AGENTS.md (Rebuild the rasters) says."
+          fi
+          if [ "$PUBLISHED" = "true" ]; then
+            upsert "Sync published a change" "The sync published a change (changed: $ROLES): $RUN_URL. Review the docs for claims the new release may have changed."
+          fi
