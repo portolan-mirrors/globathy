@@ -104,7 +104,8 @@ Every sync run first compares the publication with the state:
 - A live table of another size (an upload that stopped part way; the data
   upload sends archives, then tables, then the rest, each pass only after
   the one before succeeded) makes the run rebuild and resume, figshare
-  change or not.
+  change or not. Live PMTiles of another size make it restage the table and
+  PMTiles, even when the rebuilt table equals the recorded one.
 - A live collection newer than the state (a sync that published and did not
   commit) stops a plain run, and `publish.yml` refuses to publish
   (`tools/sync.py --check-live`). Rerun the commit job from the run page, or

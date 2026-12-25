@@ -128,8 +128,10 @@ with tempfile.TemporaryDirectory() as td:
     check("main regenerates the STAC", any("build_catalog.py" in c[0] for c in calls))
     summary = json.loads((work / "summary.json").read_text())
     check("main reports the rasters as manual", summary["manual"] == ["rasters"])
-    check("a metadata-only record moves built",
-          json.loads((state / "assets.json").read_text())["built"] > "2026-01-01T00:00:00Z")
+    moved = json.loads((state / "assets.json").read_text())
+    check("a metadata-only record moves built and keeps the table's build time",
+          moved["built"] > "2026-01-01T00:00:00Z"
+          and moved["parameters"]["built"] == "2026-01-01T00:00:00Z")
 
     # The publication is ahead of the state: stop.
     (state / "upstream.json").write_text(json.dumps(old))
@@ -271,7 +273,8 @@ with tempfile.TemporaryDirectory() as td:
     ok, staged, steps, versions = scenario("recorded", False, "recorded", restage=True)
     check("restage: an identical table is staged with new PMTiles, no version",
           ok is True and versions == [] and "build_pmtiles.py" in steps
-          and "lake-parameters/globathy-lake-parameters.pmtiles" in staged)
+          and staged == ["lake-parameters/globathy-lake-parameters.parquet",
+                         "lake-parameters/globathy-lake-parameters.pmtiles"])
     ok, staged, steps, versions = scenario("other", False, "other")
     check("unknown live table and no archive: stop", ok == "stopped")
 for n, f in REAL.items():
@@ -322,13 +325,21 @@ with tempfile.TemporaryDirectory() as td:
     (td / "assets.json").write_text(json.dumps({"versions": [version], "parameters": {}}))
     (td / "work").mkdir()
     (td / "work" / "overview.json").write_text(json.dumps({"size": 1, "sha256": "o"}))
-    stage_state.parameters_state = lambda stage: {"size": 2, "sha256": "p"}
+    stage_state.parameters_state = lambda stage: {"size": 2, "sha256": "p",
+                                                  "built": stage_state.now()}
     stage_state.file_meta = lambda path: {"size": 1, "sha256": "o"}
     stage_state.tiles_state = lambda work, stage: {"summary": {}, "tiles": []}
     stage_state.main(["--work", str(td / "work"), "--stage", str(td)])
     got = json.loads((td / "assets.json").read_text())
     check("a full rebuild keeps the archived versions", got["versions"] == [version])
     check("a full rebuild replaces the table record", got["parameters"]["sha256"] == "p")
+    first = got["parameters"]["built"]
+    import time
+    time.sleep(1.1)
+    stage_state.main(["--work", str(td / "work"), "--stage", str(td)])
+    again = json.loads((td / "assets.json").read_text())
+    check("the same table keeps its build time while built moves",
+          again["parameters"]["built"] == first and again["built"] > got["built"])
 
 # upload_data: archives first; a failed archive stops the live uploads.
 U = upload_data.Upload

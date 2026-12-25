@@ -15,12 +15,15 @@ One run:
    earlier version is never overwritten. Then the state and the STAC are
    regenerated, ready for ``tools/upload_data.py --data-dir work/sync/stage``
    and ``tools/publish.py``.
-   A rebuilt table equal to the recorded one stages nothing.
+   A rebuilt table equal to the recorded one stages nothing, unless the
+   live PMTiles are out of step (below).
    Every run first compares the publication with the state. A live
    collection newer than the state (a sync whose commit failed) stops the
    run. A live table of another size (a run that uploaded and failed) makes
    the run rebuild, find the recorded table archived in the bucket, and
-   resume, figshare change or not.
+   resume, figshare change or not. Live PMTiles of another size make it
+   restage the table and PMTiles, even when the rebuilt table equals the
+   recorded one.
 4. Only metadata changed (the scripts article, an article's version or date
    with the same files, the collection): record it, move ``built``, and
    regenerate the STAC. Nothing is downloaded or uploaded but the metadata.
@@ -167,7 +170,7 @@ def fetch_json(url: str) -> dict | None:
 
 
 def live_state() -> dict | None:
-    """The published table's size, the lake-parameters collection's
+    """The published table's and PMTiles' sizes, the lake-parameters collection's
     ``updated`` and the bathymetry collection's ``globathy:tiles_state``;
     None before the first publication."""
     coll = fetch_json(f"{PUBLIC}/lake-parameters/collection.json")
@@ -224,6 +227,9 @@ def rebuild_parameters(live: dict, old_state: dict, assets: dict, restage: bool 
     run(str(ROOT / "tools" / "build_parameters.py"), "--csv", str(WORK / CSV_NAME),
         "--nc", str(nc), "--scan", str(WORK / "scan.parquet"), "--out", str(out))
     same = sha256(out) == old["sha256"]
+    if same and not resuming:
+        # The live table stays: its archive copy must not go up.
+        (vdir / f"{label}.parquet").unlink()
     if same and not resuming and not restage:
         # Same bytes as the live, recorded table: nothing to version or upload.
         shutil.rmtree(stage)
@@ -367,6 +373,8 @@ def main(argv=None) -> int:
             # A metadata-only change is a new build of the metadata: its
             # ``updated`` moves, so publish.yml's --check-live sees it.
             assets = json.loads((STATE / "assets.json").read_text())
+            # Keep the table's own build time before the top-level one moves.
+            assets["parameters"].setdefault("built", assets["built"])
             assets["built"] = stage_state.now()
             (STATE / "assets.json").write_text(json.dumps(assets, indent=1) + "\n")
         run(str(ROOT / "tools" / "build_catalog.py"))

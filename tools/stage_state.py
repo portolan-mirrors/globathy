@@ -90,6 +90,10 @@ def main(argv=None) -> None:
     # table versions, which only the sync adds.
     assets = old if a.only else {"versions": old.get("versions", [])}
     assets["parameters"] = parameters_state(a.stage)
+    prev = old.get("parameters", {})
+    if prev.get("sha256") == assets["parameters"]["sha256"]:
+        # The same table: it keeps the time it was first built.
+        assets["parameters"]["built"] = prev.get("built", old.get("built"))
     assets["pmtiles"] = file_meta(a.stage / "lake-parameters" / "globathy-lake-parameters.pmtiles")
     if not a.only:
         assets["overview"] = dict(json.loads((a.work / "overview.json").read_text()))
