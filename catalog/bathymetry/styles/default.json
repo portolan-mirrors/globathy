@@ -1,0 +1,38 @@
+{
+  "version": 8,
+  "name": "GLOBathy: maximum lake depth (30 arc-second overview)",
+  "metadata": {
+    "portolan:description": "The deepest GLOBathy pixel in each 30 arc-second cell, in eight depth classes (under 2 m, 2-5 m, 5-10 m, 10-20 m, 20-50 m, 50-100 m, 100-250 m, 250 m and deeper), light to dark blue, from the overview COG's RGBA pixels. Cells with no lake are transparent. Needs maplibre-cog-protocol for cog:// sources."
+  },
+  "sources": {
+    "basemap": {
+      "type": "raster",
+      "tileSize": 256,
+      "attribution": "Esri, HERE, Garmin, (c) OpenStreetMap contributors",
+      "tiles": [
+        "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+      ]
+    },
+    "globathy": {
+      "type": "raster",
+      "tileSize": 256,
+      "url": "cog://https://data.source.coop/portolan-mirrors/globathy/bathymetry/overview.tif",
+      "attribution": "GLOBathy (Khazaei et al. 2022), CC0 1.0"
+    }
+  },
+  "layers": [
+    {
+      "id": "basemap",
+      "type": "raster",
+      "source": "basemap"
+    },
+    {
+      "id": "globathy",
+      "type": "raster",
+      "source": "globathy",
+      "paint": {
+        "raster-resampling": "nearest"
+      }
+    }
+  ]
+}

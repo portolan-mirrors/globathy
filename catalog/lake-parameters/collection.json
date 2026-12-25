@@ -1,0 +1,426 @@
+{
+  "type": "Collection",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/table/v1.2.0/schema.json",
+    "https://stac-extensions.github.io/scientific/v1.0.0/schema.json",
+    "https://stac-extensions.github.io/contacts/v1.0.0/schema.json",
+    "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json"
+  ],
+  "id": "lake-parameters",
+  "title": "GLOBathy lake parameters: maximum depth and head-area-volume",
+  "description": "One row per HydroLAKES lake or reservoir with [GLOBathy](https://doi.org/10.1038/s41597-022-01132-9)'s six maximum-depth estimates and the suggested value, the mean depth, area and volume of its bathymetry raster, and its stage-area and stage-volume fits, as GeoParquet keyed by `Hylak_id`. Join it to HydroLAKES polygons or to the bathymetry rasters by that id; the [agent guide](AGENTS.md) has the queries.",
+  "keywords": [
+    "lake depth",
+    "maximum depth",
+    "lake volume",
+    "hypsometry",
+    "head-area-volume",
+    "HydroLAKES",
+    "GLOBathy",
+    "limnology",
+    "global"
+  ],
+  "license": "CC0-1.0",
+  "providers": [
+    {
+      "name": "Research Applications Laboratory, National Center for Atmospheric Research (NCAR)",
+      "roles": [
+        "producer",
+        "licensor"
+      ],
+      "url": "https://ral.ucar.edu",
+      "description": "Affiliation of the GLOBathy authors (Khazaei, Read, Casali, Sampson and Yates), who produced the dataset and published it on figshare under CC0 1.0."
+    },
+    {
+      "name": "Portolan Mirrors",
+      "roles": [
+        "host",
+        "processor"
+      ],
+      "url": "https://source.coop/portolan-mirrors/globathy",
+      "email": "nissim@radiant.earth",
+      "description": "Mosaics the per-lake rasters into tiles, converts the tables to GeoParquet, and maintains this catalog."
+    }
+  ],
+  "contacts": [
+    {
+      "name": "Portolan Mirrors",
+      "organization": "Portolan Mirrors",
+      "roles": [
+        "maintainer"
+      ],
+      "emails": [
+        {
+          "value": "nissim@radiant.earth"
+        }
+      ]
+    }
+  ],
+  "extent": {
+    "spatial": {
+      "bbox": [
+        [
+          -179.992498,
+          -55.860876,
+          179.998792,
+          83.57118
+        ]
+      ]
+    },
+    "temporal": {
+      "interval": [
+        [
+          "2022-01-26T14:15:01Z",
+          "2022-01-26T14:15:01Z"
+        ]
+      ]
+    }
+  },
+  "updated": "2026-12-25T07:51:12Z",
+  "globathy:source_updated": "2022-01-26T14:15:02Z",
+  "globathy:figshare_version": {
+    "parameters": 1,
+    "hav": 1
+  },
+  "sci:doi": "10.1038/s41597-022-01132-9",
+  "sci:citation": "Khazaei, B., Read, L. K., Casali, M., Sampson, K. M. & Yates, D. N. GLOBathy, the global lakes bathymetry dataset. Sci Data 9, 36 (2022).",
+  "table:columns": [
+    {
+      "name": "Hylak_id",
+      "type": "int64",
+      "description": "HydroLAKES lake identifier, 1 to 1,427,688. Join key to HydroLAKES (`Hylak_id`) and to the `lake_id` rasters of the bathymetry collection."
+    },
+    {
+      "name": "Lake_name",
+      "type": "string",
+      "description": "Lake name from HydroLAKES. Null for unnamed lakes (a single space in the upstream CSV)."
+    },
+    {
+      "name": "Country",
+      "type": "string",
+      "description": "Country the lake lies in, from HydroLAKES."
+    },
+    {
+      "name": "HYBAS_ID_LVL1",
+      "type": "int64",
+      "description": "HydroBASINS level 1 basin of the lake's watershed (rounded from the CSV's float). 0 for a few lakes; the publisher does not explain 0."
+    },
+    {
+      "name": "HYBAS_ID_LVL2",
+      "type": "int64",
+      "description": "HydroBASINS level 2 basin of the lake's watershed."
+    },
+    {
+      "name": "HYBAS_ID_LVL3",
+      "type": "int64",
+      "description": "HydroBASINS level 3 basin of the lake's watershed."
+    },
+    {
+      "name": "Dmax_box_m",
+      "type": "double",
+      "description": "Maximum depth (m) assuming a box shape (vertical walls), from HydroLAKES area and volume."
+    },
+    {
+      "name": "Dmax_cone_m",
+      "type": "double",
+      "description": "Maximum depth (m) assuming a cone shape."
+    },
+    {
+      "name": "Dmax_prism_m",
+      "type": "double",
+      "description": "Maximum depth (m) assuming a triangular prism shape."
+    },
+    {
+      "name": "Dmax_ellip_m",
+      "type": "double",
+      "description": "Maximum depth (m) assuming an ellipsoid shape."
+    },
+    {
+      "name": "Dmax_est_PA_m",
+      "type": "double",
+      "description": "Maximum depth (m) from shoreline length and surface area (empirical model Dmax = f(P, A))."
+    },
+    {
+      "name": "Dmax_est_PAVEW_m",
+      "type": "double",
+      "description": "Maximum depth (m) from shoreline length, surface area, volume, elevation and watershed area (random forest, Dmax = f(P, A, V, Elev, WA))."
+    },
+    {
+      "name": "Dmax_use_m",
+      "type": "double",
+      "description": "The publisher's suggested best maximum depth (m). The bathymetry rasters are scaled to it."
+    },
+    {
+      "name": "Dmean_m",
+      "type": "double",
+      "description": "Mean depth (m) of the lake's raster, from the h-A-V NetCDF (`lake_attributes`)."
+    },
+    {
+      "name": "Area_km2",
+      "type": "double",
+      "description": "Surface area (km²) of the lake's raster, from the h-A-V NetCDF."
+    },
+    {
+      "name": "Vol_total_km3",
+      "type": "double",
+      "description": "Volume (km³) of the lake's raster, from the h-A-V NetCDF."
+    },
+    {
+      "name": "hA_a",
+      "type": "double",
+      "description": "Coefficient a of the stage-area fit A = a h^b (h in m above the lake bottom, A in km²)."
+    },
+    {
+      "name": "hA_b",
+      "type": "double",
+      "description": "Exponent b of the stage-area fit A = a h^b."
+    },
+    {
+      "name": "hA_r2",
+      "type": "double",
+      "description": "R² of the stage-area fit."
+    },
+    {
+      "name": "hV_a",
+      "type": "double",
+      "description": "Coefficient a of the stage-volume fit V = a h^b (V in km³)."
+    },
+    {
+      "name": "hV_b",
+      "type": "double",
+      "description": "Exponent b of the stage-volume fit V = a h^b."
+    },
+    {
+      "name": "hV_r2",
+      "type": "double",
+      "description": "R² of the stage-volume fit."
+    },
+    {
+      "name": "hAV_h_m",
+      "type": "fixed_size_list<double>[11]",
+      "description": "Stage h (m above the lake bottom) at the 11 levels the fits were made from, bottom (0) to surface (Dmax_use_m)."
+    },
+    {
+      "name": "hAV_A_km2",
+      "type": "fixed_size_list<double>[11]",
+      "description": "Lake area (km²) at each of the 11 levels."
+    },
+    {
+      "name": "hAV_V_km3",
+      "type": "fixed_size_list<double>[11]",
+      "description": "Lake volume (km³) below each of the 11 levels."
+    },
+    {
+      "name": "raster_pixels",
+      "type": "int64",
+      "description": "Number of depth pixels in the lake's upstream raster."
+    },
+    {
+      "name": "raster_bbox",
+      "type": "struct<xmin, ymin, xmax, ymax: double>",
+      "description": "Bounds (degrees) of the lake's upstream raster; read this window from the bathymetry tiles."
+    },
+    {
+      "name": "tiles",
+      "type": "list<string>",
+      "description": "Ids of the bathymetry items (5 x 5 degree tiles) the lake's raster touches; most lakes touch one."
+    },
+    {
+      "name": "bbox",
+      "type": "struct<xmin, ymin, xmax, ymax: double>",
+      "description": "GeoParquet 1.1 covering column of the pour point."
+    },
+    {
+      "name": "geometry",
+      "type": "binary (WKB Point)",
+      "description": "The lake's pour point (HydroLAKES `Pour_long`, `Pour_lat`), in OGC:CRS84."
+    }
+  ],
+  "table:primary_geometry": "geometry",
+  "table:row_count": 1427688,
+  "links": [
+    {
+      "rel": "root",
+      "href": "../catalog.json",
+      "type": "application/json",
+      "title": "GLOBathy: Global Lakes Bathymetry Dataset"
+    },
+    {
+      "rel": "parent",
+      "href": "../catalog.json",
+      "type": "application/json",
+      "title": "GLOBathy: Global Lakes Bathymetry Dataset"
+    },
+    {
+      "rel": "describedby",
+      "href": "./README.md",
+      "type": "text/markdown",
+      "title": "Collection README"
+    },
+    {
+      "rel": "agents",
+      "href": "./AGENTS.md",
+      "type": "text/markdown",
+      "title": "Collection agent guide"
+    },
+    {
+      "rel": "license",
+      "href": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "type": "text/html",
+      "title": "CC0 1.0 Universal (public domain dedication)"
+    },
+    {
+      "rel": "via",
+      "href": "https://springernature.figshare.com/articles/dataset/GLOBathy_Waterbodies_Maximum_Depth_and_Geophysical_Parameters/13402070",
+      "type": "text/html",
+      "title": "GLOBathy Waterbodies Maximum Depth and Geophysical Parameters on figshare"
+    },
+    {
+      "rel": "via",
+      "href": "https://springernature.figshare.com/articles/dataset/GLOBathy_Waterbodies_head_Area_Volume_Relationships/13402124",
+      "type": "text/html",
+      "title": "GLOBathy Waterbodies head-Area-Volume Relationships on figshare"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://doi.org/10.6084/m9.figshare.13402070.v1",
+      "type": "text/html",
+      "title": "Dataset DOI 10.6084/m9.figshare.13402070.v1"
+    },
+    {
+      "rel": "describedby",
+      "href": "https://doi.org/10.1038/s41597-022-01132-9",
+      "type": "text/html",
+      "title": "Data descriptor: Khazaei et al. (2022), Scientific Data"
+    },
+    {
+      "rel": "pmtiles",
+      "href": "./globathy-lake-parameters.pmtiles",
+      "type": "application/vnd.pmtiles",
+      "title": "Lake pour points (PMTiles)",
+      "pmtiles:layers": [
+        "lakes"
+      ]
+    },
+    {
+      "rel": "related",
+      "href": "../bathymetry/collection.json",
+      "type": "application/json",
+      "title": "GLOBathy lake depth rasters (same Hylak_id)"
+    },
+    {
+      "rel": "related",
+      "href": "https://nthh.github.io/data-publications/hydrolakes/collection.json",
+      "type": "application/json",
+      "title": "HydroLAKES v1.0 polygons (nthh-data-publications), joined by Hylak_id"
+    },
+    {
+      "rel": "alternate",
+      "href": "https://browser.portolan-sdi.org/#/external/data.source.coop/portolan-mirrors/globathy/lake-parameters/collection.json",
+      "type": "text/html",
+      "title": "Open in the data browser"
+    },
+    {
+      "rel": "vcs",
+      "href": "https://github.com/portolan-mirrors/globathy",
+      "type": "text/html",
+      "title": "Source repository"
+    },
+    {
+      "rel": "issues",
+      "href": "https://github.com/portolan-mirrors/globathy/issues",
+      "type": "text/html",
+      "title": "Report a problem"
+    },
+    {
+      "rel": "about",
+      "href": "https://source.coop/portolan-mirrors/globathy",
+      "type": "text/html",
+      "title": "Hosting repository on Source Cooperative"
+    }
+  ],
+  "assets": {
+    "data": {
+      "href": "./globathy-lake-parameters.parquet",
+      "type": "application/vnd.apache.parquet",
+      "roles": [
+        "data"
+      ],
+      "title": "GLOBathy lake parameters (GeoParquet)",
+      "description": "One row per lake: the maximum-depth estimates of GLOBathy_basic_parameters(ALL_LAKES).csv joined, by Hylak_id, to the summary attributes and h-A-V fits of GLOBathy_hAV_relationships.nc, with each lake's raster bounds and tiles. Point geometry at the pour point. Sorted by Hylak_id. Built by tools/build_parameters.py.",
+      "table:row_count": 1427688,
+      "file:size": 576230162,
+      "file:checksum": "1220d5f7f842dbb24b4d62661def23ab62a7be39a320b3c6fd606c0e54ff42b40d39"
+    },
+    "tiles": {
+      "href": "./globathy-lake-parameters.pmtiles",
+      "type": "application/vnd.pmtiles",
+      "roles": [
+        "visual"
+      ],
+      "title": "Lake pour points (PMTiles)",
+      "description": "Vector tiles of the pour points, layer `lakes`, zooms 0 to 8, with Hylak_id, Lake_name, Dmax_use_m, Dmean_m and Area_km2. Zoom 0 holds the 1,000 largest lakes by area and each zoom 2.5 times more. Built by tools/build_pmtiles.py.",
+      "file:size": 71635318,
+      "file:checksum": "12204355c7bf36d73aa9c710f12e408742530c8f8ffa653793ff3724cc89412af027"
+    },
+    "style": {
+      "href": "./styles/default.json",
+      "type": "application/vnd.mapbox.style+json",
+      "roles": [
+        "style",
+        "default"
+      ],
+      "title": "Maximum depth (Dmax_use_m)",
+      "description": "Each lake's pour point coloured by the publisher's suggested maximum depth (Dmax_use_m) in eight classes, yellow (shallow) to dark blue (deep).",
+      "file:size": 1958,
+      "file:checksum": "1220406b260569910b765a51594131523bb7b0e9fb28b8103542c7551d8a35a838ac"
+    },
+    "style-mean-depth": {
+      "href": "./styles/mean-depth.json",
+      "type": "application/vnd.mapbox.style+json",
+      "roles": [
+        "style"
+      ],
+      "title": "Mean depth (Dmean_m)",
+      "description": "Each lake's pour point coloured by the mean depth of its raster (Dmean_m) in the same eight classes, light to dark purple.",
+      "file:size": 1928,
+      "file:checksum": "1220d9d41cf3eefd305e34fc0ac0a8a15aa6f6062a823eaaa9f7456148924b1b6dbd"
+    },
+    "thumbnail": {
+      "href": "./thumbnail.png",
+      "type": "image/png",
+      "roles": [
+        "thumbnail"
+      ],
+      "title": "Thumbnail: maximum depth of the lakes of North America",
+      "description": "Pour points coloured by Dmax_use_m over Esri World Light Gray, rendered by tools/make_visuals.py.",
+      "file:size": 355904,
+      "file:checksum": "1220a3eec37a9707ec16755627c6c414b644f0e72099a72ec032751d92bb05741d13"
+    },
+    "source-parameters": {
+      "href": "https://ndownloader.figshare.com/files/28919991",
+      "type": "application/zip",
+      "roles": [
+        "source"
+      ],
+      "title": "GLOBathy_basic_parameters.zip on figshare (upstream source)",
+      "description": "The publisher's CSVs: GLOBathy_basic_parameters(ALL_LAKES).csv, the same rows split in 100,000-lake files, and a README of the columns.",
+      "file:size": 115568963,
+      "file:checksum": "d501100d4af9b1a394e37ebe29058bfd3c8d69"
+    },
+    "source-hav": {
+      "href": "https://ndownloader.figshare.com/files/28917783",
+      "type": "application/x-netcdf",
+      "roles": [
+        "source"
+      ],
+      "title": "GLOBathy_hAV_relationships.nc on figshare (upstream source)",
+      "description": "The publisher's NetCDF of summary attributes and head-area-volume relationships, one entry per lake.",
+      "file:size": 525404045,
+      "file:checksum": "d50110c53b7ecac9f15b63c6642585492d3875"
+    }
+  }
+}

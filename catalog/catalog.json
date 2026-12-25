@@ -7,7 +7,7 @@
   "id": "globathy",
   "title": "GLOBathy: Global Lakes Bathymetry Dataset",
   "description": "Cloud-native mirror of [GLOBathy](https://doi.org/10.1038/s41597-022-01132-9), the modelled bathymetry of the 1.4 million HydroLAKES lakes and reservoirs by Khazaei et al. (2022, NCAR): 1 arc-second depth rasters mosaicked into cloud-optimized GeoTIFF tiles, and a GeoParquet table of maximum depth and head-area-volume relationships. Every lake keys to HydroLAKES by `Hylak_id`. Released by the authors under CC0 1.0. Read the [agent guide](AGENTS.md) before you query.",
-  "updated": "2026-12-25T06:21:33Z",
+  "updated": "2026-12-25T07:51:12Z",
   "links": [
     {
       "rel": "root",

@@ -1,0 +1,406 @@
+{
+  "type": "Collection",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://schemas.portolan-sdi.org/portolan/v0.3.0/schema.json",
+    "https://stac-extensions.github.io/item-assets/v1.0.0/schema.json",
+    "https://stac-extensions.github.io/file/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/projection/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/raster/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/scientific/v1.0.0/schema.json",
+    "https://stac-extensions.github.io/contacts/v1.0.0/schema.json"
+  ],
+  "id": "bathymetry",
+  "title": "GLOBathy lake depth rasters",
+  "description": "Modelled depth of each of the HydroLAKES lakes and reservoirs at 1 arc-second, from [GLOBathy](https://doi.org/10.1038/s41597-022-01132-9) (Khazaei et al. 2022). The publisher ships one small GeoTIFF per lake; this collection mosaics them, pixel for pixel, into one item per 5 x 5 degree tile with two cloud-optimized GeoTIFFs: depth in metres, and the `Hylak_id` of the lake each pixel belongs to. Tiles are grouped in 60 degree macrotiles and 15 degree blocks. `items.parquet` indexes every tile, and `overview.tif` is a 30 arc-second picture for maps. Read the [agent guide](AGENTS.md) before you query; it shows how to cut out one lake.",
+  "keywords": [
+    "bathymetry",
+    "lake depth",
+    "lakes",
+    "reservoirs",
+    "HydroLAKES",
+    "GLOBathy",
+    "limnology",
+    "hydrology",
+    "global",
+    "1 arc-second"
+  ],
+  "license": "CC0-1.0",
+  "providers": [
+    {
+      "name": "Research Applications Laboratory, National Center for Atmospheric Research (NCAR)",
+      "roles": [
+        "producer",
+        "licensor"
+      ],
+      "url": "https://ral.ucar.edu",
+      "description": "Affiliation of the GLOBathy authors (Khazaei, Read, Casali, Sampson and Yates), who produced the dataset and published it on figshare under CC0 1.0."
+    },
+    {
+      "name": "Portolan Mirrors",
+      "roles": [
+        "host",
+        "processor"
+      ],
+      "url": "https://source.coop/portolan-mirrors/globathy",
+      "email": "nissim@radiant.earth",
+      "description": "Mosaics the per-lake rasters into tiles, converts the tables to GeoParquet, and maintains this catalog."
+    }
+  ],
+  "contacts": [
+    {
+      "name": "Portolan Mirrors",
+      "organization": "Portolan Mirrors",
+      "roles": [
+        "maintainer"
+      ],
+      "emails": [
+        {
+          "value": "nissim@radiant.earth"
+        }
+      ]
+    }
+  ],
+  "extent": {
+    "spatial": {
+      "bbox": [
+        [
+          -180.0,
+          -55.86527777777778,
+          180.0,
+          83.57611111111112
+        ]
+      ]
+    },
+    "temporal": {
+      "interval": [
+        [
+          "2022-01-26T14:15:01Z",
+          "2022-01-26T14:15:01Z"
+        ]
+      ]
+    }
+  },
+  "updated": "2026-12-25T07:51:12Z",
+  "globathy:source_updated": "2022-01-26T14:15:02Z",
+  "globathy:figshare_version": 1,
+  "globathy:tiles_state": "64a7f6f4fb3ba713b7199e9254114bc1fd8ec82e632cbe9796b9a076a726cbbc",
+  "sci:doi": "10.1038/s41597-022-01132-9",
+  "sci:citation": "Khazaei, B., Read, L. K., Casali, M., Sampson, K. M. & Yates, D. N. GLOBathy, the global lakes bathymetry dataset. Sci Data 9, 36 (2022).",
+  "summaries": {
+    "proj:code": [
+      "EPSG:4326"
+    ],
+    "gsd": [
+      30.9
+    ]
+  },
+  "item_assets": {
+    "depth": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "data"
+      ],
+      "title": "Lake depth (m)",
+      "data_type": "float32",
+      "nodata": -9999.0,
+      "unit": "m"
+    },
+    "lake_id": {
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "data"
+      ],
+      "title": "Lake ID (Hylak_id)",
+      "data_type": "uint32",
+      "nodata": 0
+    }
+  },
+  "links": [
+    {
+      "rel": "root",
+      "href": "../catalog.json",
+      "type": "application/json",
+      "title": "GLOBathy: Global Lakes Bathymetry Dataset"
+    },
+    {
+      "rel": "parent",
+      "href": "../catalog.json",
+      "type": "application/json",
+      "title": "GLOBathy: Global Lakes Bathymetry Dataset"
+    },
+    {
+      "rel": "describedby",
+      "href": "./README.md",
+      "type": "text/markdown",
+      "title": "Collection README"
+    },
+    {
+      "rel": "agents",
+      "href": "./AGENTS.md",
+      "type": "text/markdown",
+      "title": "Collection agent guide"
+    },
+    {
+      "rel": "license",
+      "href": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "type": "text/html",
+      "title": "CC0 1.0 Universal (public domain dedication)"
+    },
+    {
+      "rel": "via",
+      "href": "https://springernature.figshare.com/articles/dataset/GLOBathy_Bathymetry_Rasters/13404635",
+      "type": "text/html",
+      "title": "GLOBathy Bathymetry Rasters on figshare"
+    },
+    {
+      "rel": "cite-as",
+      "href": "https://doi.org/10.6084/m9.figshare.13404635.v1",
+      "type": "text/html",
+      "title": "Dataset DOI 10.6084/m9.figshare.13404635.v1"
+    },
+    {
+      "rel": "describedby",
+      "href": "https://doi.org/10.1038/s41597-022-01132-9",
+      "type": "text/html",
+      "title": "Data descriptor: Khazaei et al. (2022), Scientific Data"
+    },
+    {
+      "rel": "related",
+      "href": "../lake-parameters/collection.json",
+      "type": "application/json",
+      "title": "GLOBathy lake parameters (same Hylak_id)"
+    },
+    {
+      "rel": "related",
+      "href": "https://nthh.github.io/data-publications/hydrolakes/collection.json",
+      "type": "application/json",
+      "title": "HydroLAKES v1.0 polygons (nthh-data-publications), joined by Hylak_id"
+    },
+    {
+      "rel": "child",
+      "href": "./n30e000/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile n30e000 (112 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./n30e060/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile n30e060 (123 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./n30e120/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile n30e120 (81 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./n30w060/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile n30w060 (54 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./n30w120/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile n30w120 (123 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./n30w180/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile n30w180 (58 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s30e000/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile s30e000 (100 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s30e060/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile s30e060 (69 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s30e120/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile s30e120 (71 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s30w060/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile s30w060 (51 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s30w120/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile s30w120 (69 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s30w180/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile s30w180 (18 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s90e000/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile s90e000 (4 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s90e060/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile s90e060 (5 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s90e120/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile s90e120 (23 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s90w060/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile s90w060 (5 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s90w120/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile s90w120 (18 tiles)"
+    },
+    {
+      "rel": "child",
+      "href": "./s90w180/catalog.json",
+      "type": "application/json",
+      "title": "Macrotile s90w180 (1 tiles)"
+    },
+    {
+      "rel": "alternate",
+      "href": "https://browser.portolan-sdi.org/#/external/data.source.coop/portolan-mirrors/globathy/bathymetry/collection.json",
+      "type": "text/html",
+      "title": "Open in the data browser"
+    },
+    {
+      "rel": "vcs",
+      "href": "https://github.com/portolan-mirrors/globathy",
+      "type": "text/html",
+      "title": "Source repository"
+    },
+    {
+      "rel": "issues",
+      "href": "https://github.com/portolan-mirrors/globathy/issues",
+      "type": "text/html",
+      "title": "Report a problem"
+    },
+    {
+      "rel": "about",
+      "href": "https://source.coop/portolan-mirrors/globathy",
+      "type": "text/html",
+      "title": "Hosting repository on Source Cooperative"
+    }
+  ],
+  "assets": {
+    "items": {
+      "href": "./items.parquet",
+      "type": "application/vnd.apache.parquet",
+      "roles": [
+        "collection-mirror"
+      ],
+      "title": "Item index (stac-geoparquet)",
+      "description": "Every item of this collection, one row per tile, with absolute hrefs. Query it rather than crawling the item JSON.",
+      "file:size": 175311,
+      "file:checksum": "122080109770a03db63d88cd9158394b50b075203ab6de0143c9f74bbe08c531dd5f"
+    },
+    "overview": {
+      "href": "./overview.tif",
+      "type": "image/tiff; application=geotiff; profile=cloud-optimized",
+      "roles": [
+        "overview",
+        "visual"
+      ],
+      "title": "Maximum depth overview, 30 arc-seconds, built by this mirror",
+      "description": "The deepest GLOBathy pixel in each 30 x 30 arc-second cell (about 0.9 km at the equator), coloured in eight depth classes (under 2 m, 2-5 m, 5-10 m, 10-20 m, 20-50 m, 50-100 m, 100-250 m, 250 m and deeper) as 8-bit RGBA, alpha 0 where the cell holds no lake. A picture for maps of large areas: its pixels are colours, not depths. Use the tiles for analysis. Built by `tools/build_rasters.py overview`.",
+      "datetime": "2022-01-26T14:15:01Z",
+      "proj:code": "EPSG:4326",
+      "proj:shape": [
+        17400,
+        43200
+      ],
+      "proj:transform": [
+        0.008333333333333333,
+        0,
+        -180,
+        0,
+        -0.008333333333333333,
+        85
+      ],
+      "data_type": "uint8",
+      "raster:sampling": "area",
+      "bands": [
+        {
+          "name": "red",
+          "description": "Red of the depth class colour"
+        },
+        {
+          "name": "green",
+          "description": "Green of the depth class colour"
+        },
+        {
+          "name": "blue",
+          "description": "Blue of the depth class colour"
+        },
+        {
+          "name": "alpha",
+          "description": "255 where the cell holds lake pixels, 0 elsewhere"
+        }
+      ],
+      "file:size": 17693790,
+      "file:checksum": "12209085b01a20639792a2736c8e193df462fa7f804f00a97c64e6a8cf262ab3da4a"
+    },
+    "style": {
+      "href": "./styles/default.json",
+      "type": "application/vnd.mapbox.style+json",
+      "roles": [
+        "style",
+        "default"
+      ],
+      "title": "Maximum lake depth",
+      "description": "MapLibre style over the overview COG (cog:// protocol): eight depth classes in blues; cells with no lake are transparent.",
+      "file:size": 1241,
+      "file:checksum": "122046394f611da746de2cada4bd26962425949b5db769d1617e8383ef17a895c7c4"
+    },
+    "thumbnail": {
+      "href": "./thumbnail.png",
+      "type": "image/png",
+      "roles": [
+        "thumbnail"
+      ],
+      "title": "Thumbnail: lake depth in central Finland",
+      "description": "Full-resolution depth tiles over Esri World Light Gray, rendered by tools/make_visuals.py.",
+      "file:size": 415906,
+      "file:checksum": "1220c3129026b01782c7193a3d8d566890cca6230e7e8971d2ba7010c24583b2cf40"
+    },
+    "source": {
+      "href": "https://ndownloader.figshare.com/files/28919850",
+      "type": "application/zip",
+      "roles": [
+        "source"
+      ],
+      "title": "Bathymetry_Rasters.zip on figshare (upstream source)",
+      "description": "The publisher's archive: one LZW GeoTIFF per lake, named <Hylak_id>_bathymetry.tif, in folders of 1,000 ids. The tiles of this collection are built from it by tools/build_rasters.py.",
+      "file:size": 16727583261,
+      "file:checksum": "d50110d848696696b5187541a7b572a9871cbe"
+    }
+  }
+}

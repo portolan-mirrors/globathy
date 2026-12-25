@@ -1,0 +1,88 @@
+{
+  "version": 8,
+  "name": "GLOBathy lake parameters: Maximum depth (Dmax_use_m)",
+  "metadata": {
+    "portolan:description": "Each lake's pour point coloured by the publisher's suggested maximum depth (Dmax_use_m) in eight classes, yellow (shallow) to dark blue (deep)."
+  },
+  "sources": {
+    "basemap": {
+      "type": "raster",
+      "tileSize": 256,
+      "attribution": "Esri, HERE, Garmin, (c) OpenStreetMap contributors",
+      "tiles": [
+        "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+      ]
+    },
+    "lakes": {
+      "type": "vector",
+      "url": "pmtiles://https://data.source.coop/portolan-mirrors/globathy/lake-parameters/globathy-lake-parameters.pmtiles",
+      "attribution": "GLOBathy (Khazaei et al. 2022), CC0 1.0; HydroLAKES"
+    }
+  },
+  "layers": [
+    {
+      "id": "basemap",
+      "type": "raster",
+      "source": "basemap"
+    },
+    {
+      "id": "lakes",
+      "type": "circle",
+      "source": "lakes",
+      "source-layer": "lakes",
+      "paint": {
+        "circle-color": [
+          "step",
+          [
+            "get",
+            "Dmax_use_m"
+          ],
+          "#ffffd9",
+          2,
+          "#edf8b1",
+          5,
+          "#c7e9b4",
+          10,
+          "#7fcdbb",
+          20,
+          "#41b6c4",
+          50,
+          "#1d91c0",
+          100,
+          "#225ea8",
+          250,
+          "#0c2c84"
+        ],
+        "circle-radius": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          0,
+          1.5,
+          6,
+          2.5,
+          10,
+          5
+        ],
+        "circle-stroke-color": "#4d4d4d",
+        "circle-stroke-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          0,
+          0,
+          6,
+          0.3
+        ]
+      }
+    }
+  ]
+}

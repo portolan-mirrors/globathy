@@ -37,7 +37,7 @@ The mean printed this way weights every pixel the same, which is close enough wi
 
 ## Overviews
 
-Each COG has internal overviews (2x to 32x). A decimated read, such as `out_shape=(1125, 1125)` for a whole tile, is served from them. `depth` overviews average the depths of lake pixels, so a coarse read blurs shores and drops small lakes; `lake_id` overviews take the nearest pixel. For maps of large areas use the collection's `overview.tif` (RGBA colours, 30 arc-seconds), not the data.
+Each COG has internal overviews (2x to 64x, down to 281 x 281 pixels). A decimated read, such as `out_shape=(1125, 1125)` for a whole tile, is served from them. `depth` overviews average the depths of lake pixels, so a coarse read blurs shores and drops small lakes; `lake_id` overviews take the nearest pixel. For maps of large areas use the collection's `overview.tif` (RGBA colours, 30 arc-seconds), not the data.
 
 ## Quirks
 
