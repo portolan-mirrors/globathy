@@ -51,7 +51,14 @@ EXT = {
     "contacts": "https://stac-extensions.github.io/contacts/v1.0.0/schema.json",
     "table": "https://stac-extensions.github.io/table/v1.2.0/schema.json",
     "web_map_links": "https://stac-extensions.github.io/web-map-links/v1.3.0/schema.json",
+    "render": "https://stac-extensions.github.io/render/v2.0.0/schema.json",
 }
+# How a raster client (portolan-browser, titiler) colours a tile's depth
+# COG. Depths are heavy-tailed (median about 11 m, Baikal 1,642 m), so the
+# ramp stops at 30 m and deeper water shares its top colour; most lakes then
+# vary. The low end sits a quarter of the ramp below 0 m (lo = -hi / 3), so
+# the shallowest pixels are blue rather than viridis's near-black purple.
+DEPTH_RENDER_MAX = 30
 COG = "image/tiff; application=geotiff; profile=cloud-optimized"
 PARQUET = "application/vnd.apache.parquet"
 LICENSE = "CC0-1.0"
@@ -229,7 +236,8 @@ def item_for(t: Tile, updated: str, datetime: str) -> dict:
     return {
         "type": "Feature",
         "stac_version": "1.1.0",
-        "stac_extensions": [PORTOLAN_SCHEMA, EXT["proj"], EXT["file"], EXT["raster"]],
+        "stac_extensions": [PORTOLAN_SCHEMA, EXT["proj"], EXT["file"], EXT["raster"],
+                            EXT["render"]],
         "id": t.id,
         "collection": "bathymetry",
         "bbox": t.bbox,
@@ -243,6 +251,13 @@ def item_for(t: Tile, updated: str, datetime: str) -> dict:
             "globathy:lake_count": t.n_lakes,
             "globathy:lake_pixels": t.n_valid,
             "globathy:conflict_pixels": t.conflict_pixels,
+            "renders": {"depth": {
+                "title": f"Lake depth, viridis, 0 to {DEPTH_RENDER_MAX} m (deeper shares the top colour)",
+                "assets": ["depth"],
+                "rescale": [[-DEPTH_RENDER_MAX / 3, DEPTH_RENDER_MAX]],
+                "colormap_name": "viridis",
+                "nodata": NODATA,
+            }},
         },
         "links": [
             {"rel": "root", "href": up + "../catalog.json", "type": "application/json",

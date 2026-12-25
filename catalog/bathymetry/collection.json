@@ -319,8 +319,8 @@
       ],
       "title": "Item index (stac-geoparquet)",
       "description": "Every item of this collection, one row per tile, with absolute hrefs. Query it rather than crawling the item JSON.",
-      "file:size": 175311,
-      "file:checksum": "122080109770a03db63d88cd9158394b50b075203ab6de0143c9f74bbe08c531dd5f"
+      "file:size": 177798,
+      "file:checksum": "1220c701800aca446ed0f1f8e33782f66dd08d36cde4d603e1974357939034e95af5"
     },
     "overview": {
       "href": "./overview.tif",
