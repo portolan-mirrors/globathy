@@ -107,10 +107,10 @@ with tempfile.TemporaryDirectory() as td:
     state.mkdir()
     (state / "upstream.json").write_text(json.dumps(old))
     (state / "assets.json").write_text(json.dumps(
-        {"built": "2026-01-01T00:00:00Z", "parameters": {"size": 5, "sha256": "s"}}))
+        {"built": "2026-01-01T00:00:00Z", "parameters": {"size": 5, "sha256": "s"}, "pmtiles": {"size": 7}}))
     (state / "tiles.json").write_text("{}")
     DIGEST = sync.sha256(state / "tiles.json")
-    sync.live_state = lambda: {"updated": "2026-01-01T00:00:00Z", "size": 5, "tiles_state": DIGEST}
+    sync.live_state = lambda: {"updated": "2026-01-01T00:00:00Z", "size": 5, "pmtiles_size": 7, "tiles_state": DIGEST}
     new = copy.deepcopy(old)
     new["articles"]["rasters"]["files"][0]["md5"] = "z"
     new["articles"]["scripts"]["modified_date"] = "2023-01-01T00:00:00Z"
@@ -134,12 +134,12 @@ with tempfile.TemporaryDirectory() as td:
     # The publication is ahead of the state: stop.
     (state / "upstream.json").write_text(json.dumps(old))
     sync.upstream.probe = lambda: copy.deepcopy(old)
-    sync.live_state = lambda: {"updated": "2999-01-01T00:00:00Z", "size": 5, "tiles_state": DIGEST}
+    sync.live_state = lambda: {"updated": "2999-01-01T00:00:00Z", "size": 5, "pmtiles_size": 7, "tiles_state": DIGEST}
     real_rebuild = sync.rebuild_parameters
 
     def outcome(args):
         seen = []
-        sync.rebuild_parameters = lambda live, o, assets: seen.append(True) or True
+        sync.rebuild_parameters = lambda live, o, assets, *r: seen.append(True) or True
         try:
             sync.main(args)
             return "rebuilt" if seen else "clean"
@@ -150,16 +150,16 @@ with tempfile.TemporaryDirectory() as td:
     check("a publication newer than the state stops a plain run", outcome([]) == "stopped")
     check("with force, it resumes", outcome(["--force"]) == "rebuilt")
     # A forced resume whose rebuild stages nothing still records a build.
-    sync.live_state = lambda: {"updated": "2026-06-01T00:00:00Z", "size": 5, "tiles_state": DIGEST}
-    sync.rebuild_parameters = lambda live, o, assets: False
+    sync.live_state = lambda: {"updated": "2026-06-01T00:00:00Z", "size": 5, "pmtiles_size": 7, "tiles_state": DIGEST}
+    sync.rebuild_parameters = lambda live, o, assets, *r: False
     sync.main(["--force"])
     sync.rebuild_parameters = real_rebuild
     after = json.loads((state / "assets.json").read_text())["built"]
     check("a forced resume with nothing staged moves built past the publication",
           after > "2026-06-01T00:00:00Z")
     (state / "assets.json").write_text(json.dumps(
-        {"built": "2026-01-01T00:00:00Z", "parameters": {"size": 5, "sha256": "s"}}))
-    sync.live_state = lambda: {"updated": "2999-01-01T00:00:00Z", "size": 5, "tiles_state": DIGEST}
+        {"built": "2026-01-01T00:00:00Z", "parameters": {"size": 5, "sha256": "s"}, "pmtiles": {"size": 7}}))
+    sync.live_state = lambda: {"updated": "2999-01-01T00:00:00Z", "size": 5, "pmtiles_size": 7, "tiles_state": DIGEST}
     lic = copy.deepcopy(old)
     lic["articles"]["parameters"]["license"] = "CC BY 4.0"
     sync.upstream.probe = lambda: copy.deepcopy(lic)
@@ -188,7 +188,7 @@ with tempfile.TemporaryDirectory() as td:
     sync.upstream.probe = lambda: copy.deepcopy(old)
     for upd, msg in (("2999-01-01T00:00:00Z", "commit its state"),
                      ("2026-01-01T00:00:00Z", "rerun publish.yml")):
-        sync.live_state = lambda u=upd: {"updated": u, "size": 5, "tiles_state": "other"}
+        sync.live_state = lambda u=upd: {"updated": u, "size": 5, "pmtiles_size": 7, "tiles_state": "other"}
         try:
             sync.main(["--force"])
             said = ""
@@ -197,8 +197,11 @@ with tempfile.TemporaryDirectory() as td:
         check(f"a differing tile state, live updated {upd[:4]}: '{msg}'", msg in said)
 
     # The live table differs, figshare does not: resume, not a clean week.
-    sync.live_state = lambda: {"updated": "2026-01-01T00:00:00Z", "size": 6, "tiles_state": DIGEST}
+    sync.live_state = lambda: {"updated": "2026-01-01T00:00:00Z", "size": 6, "pmtiles_size": 7, "tiles_state": DIGEST}
     check("a live table of another size makes the run rebuild", outcome([]) == "rebuilt")
+    sync.live_state = lambda: {"updated": "2026-01-01T00:00:00Z", "size": 5, "pmtiles_size": 8,
+                               "tiles_state": DIGEST}
+    check("live PMTiles of another size make the run rebuild", outcome([]) == "rebuilt")
 
 # rebuild_parameters: archive, identical, resume, and the hard stop.
 with tempfile.TemporaryDirectory() as td:
@@ -215,7 +218,7 @@ with tempfile.TemporaryDirectory() as td:
     files["other"].write_bytes(b"other")
     rec_sha = sync.sha256(files["recorded"])
 
-    def scenario(live_file, archive, rebuilt):
+    def scenario(live_file, archive, rebuilt, restage=False):
         """live_file: what the bucket's table holds; archive: whether the
         recorded table is archived in the bucket; rebuilt: what the build makes."""
         def fake_download(url, dest, md5=None):
@@ -237,14 +240,15 @@ with tempfile.TemporaryDirectory() as td:
             if args[0].endswith("build_pmtiles.py"):
                 Path(args[2]).write_bytes(b"pm")
         sync.run = fake_run
-        assets = {"built": "b", "parameters": {"size": 8, "sha256": rec_sha, "rows": 1},
+        assets = {"built": "b", "parameters": {"size": 8, "sha256": rec_sha, "rows": 1,
+                                               "built": "t"},
                   "versions": []}
         (sync.STATE / "assets.json").write_text(json.dumps(assets))
         live = copy.deepcopy(old)
         live["articles"]["parameters"]["files"][0]["download_url"] = "u"
         live["articles"]["hav"]["files"][0]["download_url"] = "u"
         try:
-            ok = sync.rebuild_parameters(live, old, assets)
+            ok = sync.rebuild_parameters(live, old, assets, restage)
         except SystemExit:
             ok = "stopped"
         stage = sync.stage_dir()
@@ -253,8 +257,8 @@ with tempfile.TemporaryDirectory() as td:
         return ok, staged, steps, assets["versions"]
 
     ok, staged, steps, versions = scenario("recorded", False, "other")
-    check("new table: archive and table staged, version recorded",
-          ok is True and len(versions) == 1 and staged == [
+    check("new table: archive and table staged, version dated by the table's build",
+          ok is True and len(versions) == 1 and versions[0]["built"] == "t" and staged == [
               "lake-parameters/globathy-lake-parameters.parquet",
               "lake-parameters/globathy-lake-parameters.pmtiles",
               "lake-parameters/versions/figshare-v1-v1.parquet"])
@@ -264,6 +268,10 @@ with tempfile.TemporaryDirectory() as td:
     ok, staged, steps, versions = scenario("other", True, "recorded")
     check("resume to the recorded table: table restaged, no version",
           ok is True and versions == [] and "lake-parameters/globathy-lake-parameters.parquet" in staged)
+    ok, staged, steps, versions = scenario("recorded", False, "recorded", restage=True)
+    check("restage: an identical table is staged with new PMTiles, no version",
+          ok is True and versions == [] and "build_pmtiles.py" in steps
+          and "lake-parameters/globathy-lake-parameters.pmtiles" in staged)
     ok, staged, steps, versions = scenario("other", False, "other")
     check("unknown live table and no archive: stop", ok == "stopped")
 for n, f in REAL.items():

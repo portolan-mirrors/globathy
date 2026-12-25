@@ -70,6 +70,7 @@ STATE = ROOT / "tools" / "state"
 WORK = ROOT / "work" / "sync"
 PUBLIC = "https://data.source.coop/portolan-mirrors/globathy"
 TABLE = "lake-parameters/globathy-lake-parameters.parquet"
+PMTILES = "lake-parameters/globathy-lake-parameters.pmtiles"
 CSV_NAME = "GLOBathy_basic_parameters/GLOBathy_basic_parameters(ALL_LAKES).csv"
 
 
@@ -173,15 +174,17 @@ def live_state() -> dict | None:
     if coll is None:
         return None
     bathy = fetch_json(f"{PUBLIC}/bathymetry/collection.json") or {}
-    head = urllib.request.Request(f"{PUBLIC}/{TABLE}", method="HEAD",
-                                  headers={"User-Agent": upstream.USER_AGENT})
-    with urllib.request.urlopen(head, timeout=60) as r:
-        size = int(r.headers["Content-Length"])
-    return {"updated": coll.get("updated", ""), "size": size,
+    sizes = {}
+    for key, path in (("size", TABLE), ("pmtiles_size", PMTILES)):
+        head = urllib.request.Request(f"{PUBLIC}/{path}", method="HEAD",
+                                      headers={"User-Agent": upstream.USER_AGENT})
+        with urllib.request.urlopen(head, timeout=60) as r:
+            sizes[key] = int(r.headers["Content-Length"])
+    return {"updated": coll.get("updated", ""), **sizes,
             "tiles_state": bathy.get("globathy:tiles_state")}
 
 
-def rebuild_parameters(live: dict, old_state: dict, assets: dict) -> bool:
+def rebuild_parameters(live: dict, old_state: dict, assets: dict, restage: bool = False) -> bool:
     """Rebuild the table into the sync's stage; False when nothing is staged.
 
     The outgoing table must be the one tools/state/assets.json records. One
@@ -189,7 +192,8 @@ def rebuild_parameters(live: dict, old_state: dict, assets: dict) -> bool:
     another table live and the recorded one archived in the bucket under the
     label this run computes too. That archive, checked against the recorded
     sha256, lets the rerun finish: it stages the rebuild even when it equals
-    the recorded table, so the bucket goes back in step with the state."""
+    the recorded table, so the bucket goes back in step with the state.
+    ``restage`` does the same when only the live PMTiles are out of step."""
     stage = stage_dir()
     if stage.exists():
         shutil.rmtree(stage)
@@ -220,7 +224,7 @@ def rebuild_parameters(live: dict, old_state: dict, assets: dict) -> bool:
     run(str(ROOT / "tools" / "build_parameters.py"), "--csv", str(WORK / CSV_NAME),
         "--nc", str(nc), "--scan", str(WORK / "scan.parquet"), "--out", str(out))
     same = sha256(out) == old["sha256"]
-    if same and not resuming:
+    if same and not resuming and not restage:
         # Same bytes as the live, recorded table: nothing to version or upload.
         shutil.rmtree(stage)
         print("the rebuilt table equals the recorded one; nothing staged")
@@ -229,7 +233,7 @@ def rebuild_parameters(live: dict, old_state: dict, assets: dict) -> bool:
     if not same:
         assets.setdefault("versions", []).append(
             {"label": label, "size": old["size"], "sha256": old["sha256"],
-             "rows": old["rows"], "built": assets["built"]})
+             "rows": old["rows"], "built": old.get("built", assets["built"])})
         (STATE / "assets.json").write_text(json.dumps(assets, indent=1) + "\n")
     run(str(ROOT / "tools" / "stage_state.py"), "--stage", str(stage), "--only", "parameters")
     return True
@@ -339,15 +343,19 @@ def main(argv=None) -> int:
                              "did not commit; run this workflow with force to resume")
         print("the publication is newer than tools/state: resuming with force")
         plan["rebuild"] = resuming = True
+    restage = False
     if pub and pub["size"] != assets["parameters"]["size"] and not plan["rebuild"]:
         print("the live table differs from tools/state: resuming an interrupted sync")
         plan["rebuild"] = True
+    if pub and pub.get("pmtiles_size") != assets["pmtiles"]["size"]:
+        print("the live PMTiles differ from tools/state: restaging them")
+        plan["rebuild"] = restage = True
     if a.probe_only:
         print(json.dumps(summary))
         return 0
     rebuilt = False
     if plan["rebuild"]:
-        rebuilt = rebuild_parameters(live, old, assets)
+        rebuilt = rebuild_parameters(live, old, assets, restage)
         if rebuilt:
             summary["rebuilt"].append("lake-parameters")
     # A resume always records a new build, so its ``updated`` passes the

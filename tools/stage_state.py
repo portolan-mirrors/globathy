@@ -69,7 +69,11 @@ def parameters_state(stage: Path) -> dict:
     def ext(arr):
         return [min(arr.field("xmin").to_pylist()), min(arr.field("ymin").to_pylist()),
                 max(arr.field("xmax").to_pylist()), max(arr.field("ymax").to_pylist())]
-    return {**file_meta(p), "rows": t.num_rows, "bbox": ext(pb), "raster_extent": ext(rb)}
+    # ``built`` here is the table's own build time; the top-level ``built``
+    # also moves on metadata-only syncs. An archived version's start date
+    # is taken from this one.
+    return {**file_meta(p), "rows": t.num_rows, "bbox": ext(pb), "raster_extent": ext(rb),
+            "built": now()}
 
 
 def main(argv=None) -> None:
