@@ -31,12 +31,14 @@ hrefs = con.sql(f"""
     WHERE list_contains($tiles, id)
 """, params={"tiles": tiles}).fetchall()
 bounds = (bb["xmin"], bb["ymin"], bb["xmax"], bb["ymax"])
-with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"):
+with rasterio.Env(aws_unsigned=True, GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"):
     depth, transform = merge(["/vsicurl/" + d for d, _ in hrefs], bounds=bounds, nodata=-9999)
     ids, _ = merge(["/vsicurl/" + i for _, i in hrefs], bounds=bounds, nodata=0)
 lake = np.where(ids[0] == hylak, depth[0], np.nan)
 print(hylak, name, dmax, float(np.nanmax(lake)), lake.shape)
 ```
+
+It prints `792 Tahoe 501.0 501.0 (1125, 855)`: the table's maximum depth equals the deepest pixel of the merged window.
 
 Lake names are not unique (several lakes are called "Long Lake"), so filter on `Country` too, or use `Hylak_id`. `Lake_name` is null for unnamed lakes. To save the raster, write `lake` with `transform` and `crs="EPSG:4326"`.
 

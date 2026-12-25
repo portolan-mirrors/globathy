@@ -19,8 +19,9 @@ Only tiles that hold at least one lake pixel exist. The items sit in 60 degree m
 
 ## How the mosaic was checked
 
-Every upstream file is float32, LZW, EPSG:4326 at exactly 1/3600 degree, nodata -9999, and its origin falls on the global 1 arc-second grid, so no pixel was resampled. `tools/build_rasters.py` checks all of that for each file, writes the tiles, then re-reads every lake from the written tiles and stops unless each of its pixels equals the upstream value. Where two upstream files both have a depth at one location, the lower `Hylak_id` is kept (HydroLAKES numbers lakes by decreasing area) and the pixel is counted in the item's `globathy:conflict_pixels`; this query lists any:
+Every upstream file is float32, LZW, EPSG:4326 at exactly 1/3600 degree, nodata -9999, and its origin falls on the global 1 arc-second grid, so no pixel was resampled. `tools/build_rasters.py` checks all of that for each file, writes the tiles, then re-reads every lake from the written tiles and stops unless each of its pixels equals the upstream value. Where two upstream files both have a depth at one location, the lower `Hylak_id` is kept (HydroLAKES numbers lakes by decreasing area) and the pixel is counted in the item's `globathy:conflict_pixels`. In this build no two lakes overlap, so this query returns no rows:
 
+<!-- no-rows -->
 ```sql
 SELECT id, "globathy:conflict_pixels"
 FROM read_parquet('https://data.source.coop/portolan-mirrors/globathy/bathymetry/items.parquet')
@@ -36,9 +37,11 @@ The depth at a point, with rasterio (Lake Geneva, south of Lausanne):
 ```python
 import rasterio
 url = "https://data.source.coop/portolan-mirrors/globathy/bathymetry/n30e000/n45e000/n45e005/n45e005-depth.tif"
-with rasterio.open(url) as src:
+with rasterio.Env(aws_unsigned=True), rasterio.open(url) as src:
     print(next(src.sample([(6.6, 46.45)]))[0])
 ```
+
+It prints `262.06454`, the modelled depth in metres at that point.
 
 To cut out one whole lake by name, see the [catalog agent guide](../AGENTS.md#get-the-maximum-depth-and-the-depth-raster-of-a-named-lake).
 

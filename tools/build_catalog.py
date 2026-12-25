@@ -268,6 +268,10 @@ def absolute_links(item: dict, rel_path: str) -> dict:
     return row
 
 
+def tiles_n(n: int) -> str:
+    return f"{n} tile" if n == 1 else f"{n} tiles"
+
+
 def group_docs(path: list[str], n_tiles: int, items_url: str) -> tuple[str, str]:
     rel_json = "/".join(["bathymetry", *path, "catalog.json"])
     up = "../" * len(path)
@@ -282,7 +286,8 @@ def group_docs(path: list[str], n_tiles: int, items_url: str) -> tuple[str, str]
         "",
         nav_line(rel_json),
         "",
-        f"The {n_tiles} GLOBathy depth tiles (5 x 5 degrees each) in the {size} x {size} "
+        ("The one GLOBathy depth tile" if n_tiles == 1 else f"The {n_tiles} GLOBathy depth tiles")
+        + f" (5 x 5 degrees each) in the {size} x {size} "
         f"degree {kind} {name} ({span(name, size)}). This subcatalog only groups items. See "
         f"the [collection README]({up}README.md) for the data, the method and the license, "
         "and this folder's [agent guide](AGENTS.md) before you query.",
@@ -317,7 +322,9 @@ def group_catalog(path: list[str], n_tiles: int, members: list[dict], updated: s
         "stac_extensions": [PORTOLAN_SCHEMA],
         "id": "-".join(["bathymetry", *path]),
         "title": f"GLOBathy lake depth, {kind} {name}",
-        "description": (f"The {n_tiles} GLOBathy depth tiles in the {size} x {size} degree "
+        "description": (("The one GLOBathy depth tile" if n_tiles == 1
+                         else f"The {n_tiles} GLOBathy depth tiles")
+                        + f" in the {size} x {size} degree "
                         f"{kind} {name} ({span(name, size)}). Read the "
                         "[agent guide](AGENTS.md) before you query."),
         "updated": updated,
@@ -437,7 +444,7 @@ def bathymetry_collection(tiles: list[Tile], st: dict, up: dict, macros: list[st
     for m in macros:
         n = sum(1 for t in tiles if t.macro == m)
         links.append({"rel": "child", "href": f"./{m}/catalog.json", "type": "application/json",
-                      "title": f"Macrotile {m} ({n} tiles)"})
+                      "title": f"Macrotile {m} ({tiles_n(n)})"})
     links += nav_links("bathymetry/collection.json")
     return {
         "type": "Collection",
@@ -746,7 +753,7 @@ def build() -> None:
         mt = [t for t in tiles if t.macro == m]
         blocks = sorted({t.block for t in mt})
         members = [{"rel": "child", "href": f"./{b}/catalog.json", "type": "application/json",
-                    "title": f"Block {b} ({sum(1 for t in mt if t.block == b)} tiles)"}
+                    "title": f"Block {b} ({tiles_n(sum(1 for t in mt if t.block == b))})"}
                    for b in blocks]
         dump(cdir / m / "catalog.json", group_catalog([m], len(mt), members, built))
         for name, text in zip(("README.md", "AGENTS.md"), group_docs([m], len(mt), items_url)):
