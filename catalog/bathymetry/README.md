@@ -47,7 +47,7 @@ To cut out one whole lake by name, see the [catalog agent guide](../AGENTS.md#ge
 
 ## Map
 
-`overview.tif` holds the deepest pixel of each 30 arc-second cell, coloured in eight depth classes (under 2 m to 250 m and deeper, light to dark blue), as RGBA. The default style shows it over a grey basemap. The second style, `named-lakes`, fades the overview and labels every named lake's pour point (from the [lake parameters](../lake-parameters/README.md) PMTiles) with its name and suggested maximum depth, coloured in the same eight classes. At 30 arc-seconds most small lakes still show as one cell; zoom into the tiles for their shape.
+`overview.tif` holds the deepest pixel of each 30 arc-second cell, coloured in eight depth classes (under 2 m to 250 m and deeper, light to dark blue), as RGBA. The default style shows it over a grey basemap. The second style, `named-lakes`, fades the overview and marks named lakes at their pour points, coloured in the same eight classes and labelled with name and suggested maximum depth where there is room. The points come from the [lake parameters](../lake-parameters/README.md#map) PMTiles: the largest lakes at low zooms, every named lake from zoom 8. At 30 arc-seconds most small lakes still show as one cell; zoom into the tiles for their shape.
 
 ## Known limitations
 
