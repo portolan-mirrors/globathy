@@ -305,15 +305,20 @@ def main(argv=None) -> int:
     plan = decide(old, live, a.force)
     WORK.mkdir(parents=True, exist_ok=True)
     summary = {"changed": plan["changed"], "rebuilt": [], "manual": plan["manual"]}
+    if "license" in plan["manual"]:
+        # Before anything else, force or not: new terms need a person. Report
+        # it (the workflow opens an issue from these outputs) and stop clean.
+        print("figshare licences are no longer CC0; nothing rebuilt, recorded or published")
+        (WORK / "summary.json").write_text(json.dumps(summary))
+        if a.probe_only:
+            print(json.dumps(summary))
+        output(changed="false", manual="true", roles=",".join(plan["changed"] + ["license"]))
+        return 0
     # The publication must match the state before anything else happens. A
     # run that uploaded and failed leaves it out of step even when figshare
     # did not change, and must not end as a clean no-change week.
     pub = live_state()
     tiles_digest = sha256(STATE / "tiles.json")
-    if "license" in plan["manual"]:
-        # Before any resume: new terms need a person, force or not.
-        raise SystemExit(f"figshare licences are no longer CC0 ({plan['changed']}); nothing "
-                         "rebuilt or published; review the terms")
     if pub and pub["tiles_state"] not in (None, tiles_digest):
         # Only a raster rebuild by hand changes the tiles; the sync cannot
         # reproduce it, so it must never publish over it.
@@ -356,8 +361,7 @@ def main(argv=None) -> int:
         run(str(ROOT / "tools" / "build_catalog.py"))
     (WORK / "summary.json").write_text(json.dumps(summary))
     output(changed=str(record).lower(), manual=str(bool(summary["manual"])).lower(),
-           roles=",".join(plan["changed"] + [m for m in plan["manual"] if m == "license"])
-           or "none")
+           roles=",".join(plan["changed"]) or "none")
     return 0
 
 
